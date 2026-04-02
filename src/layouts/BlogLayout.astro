@@ -11,12 +11,14 @@ const { title, description, date } = Astro.props;
 ---
 
 <BaseLayout title={title} description={description}>
-  <article>
-    <header>
+  <section class="entry-hero">
+    <div class="entry-hero__inner">
       {date && <p class="post-date">{date}</p>}
       <h1>{title}</h1>
       {description && <p class="post-description">{description}</p>}
-    </header>
+    </div>
+  </section>
+  <article class="post-body">
     <div class="prose">
       <slot />
     </div>
@@ -24,23 +26,39 @@ const { title, description, date } = Astro.props;
 </BaseLayout>
 
 <style>
-  header {
-    margin-bottom: 2rem;
+  .entry-hero {
+    min-height: 100vh;
+    min-height: 100dvh;
+    display: flex;
+    align-items: center;
+    margin-top: calc(-1 * (var(--header-height) + 2rem));
+    padding-top: calc(var(--header-height) + 2rem);
   }
+
+  .entry-hero__inner {
+    width: 100%;
+  }
+
   .post-date {
     font-size: 0.875rem;
     color: #a1a1aa;
     margin: 0 0 0.5rem;
   }
+
   h1 {
     font-size: 1.875rem;
     font-weight: 700;
     letter-spacing: -0.025em;
     margin: 0;
   }
+
   .post-description {
     margin-top: 0.75rem;
     color: #71717a;
     font-size: 1.125rem;
+  }
+
+  .post-body {
+    margin-top: 3rem;
   }
 </style>

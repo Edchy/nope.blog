@@ -1,3 +1,7 @@
+:root {
+  --header-height: 4.25rem;
+}
+
 *, *::before, *::after {
   box-sizing: border-box;
 }

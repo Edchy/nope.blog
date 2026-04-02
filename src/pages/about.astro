@@ -18,6 +18,10 @@ import Voxel from "../components/Voxel.astro";
     padding: clamp(2.5rem, 5vw, 4.5rem) 0;
     display: flex;
     justify-content: center;
+    align-items: center;
+    min-height: 100vh;
+    min-height: 100dvh;
+    margin-top: calc(-1 * (var(--header-height) + 2rem));
   }
 
   @media (max-width: 40rem) {
