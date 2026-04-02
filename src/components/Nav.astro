@@ -1,11 +1,12 @@
 ---
 const links = [
-  { href: '/', label: 'Home' },
-  { href: '/about', label: 'About' },
-  { href: '/work', label: 'Work' },
-  { href: '/blog', label: 'Blog' },
-  { href: '/learning-log', label: 'Learning Log' },
-  { href: '/resources', label: 'Resources' },
+  { href: "/", label: "Home" },
+  { href: "/about", label: "About" },
+  { href: "/work", label: "Work" },
+  { href: "/blog", label: "Blog" },
+  { href: "/learning-log", label: "Learning Log" },
+  { href: "/resources", label: "Resources" },
+  { href: "/threejs", label: "Gallery" },
 ];
 
 const { pathname } = Astro.url;
@@ -13,11 +14,15 @@ const { pathname } = Astro.url;
 
 <nav>
   <ul>
-    {links.map(({ href, label }) => (
-      <li>
-        <a href={href} class={pathname === href ? 'active' : ''}>{label}</a>
-      </li>
-    ))}
+    {
+      links.map(({ href, label }) => (
+        <li>
+          <a href={href} class={pathname === href ? "active" : ""}>
+            {label}
+          </a>
+        </li>
+      ))
+    }
   </ul>
 </nav>
 
