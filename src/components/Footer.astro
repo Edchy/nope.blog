@@ -1,0 +1,30 @@
+---
+const year = new Date().getFullYear();
+---
+
+<footer>
+  <div class="footer-inner">
+    <span>© {year}</span>
+    <span>Building in public.</span>
+    <span>
+      <a href="" target="_blank" rel="noopener noreferrer">Stickers</a>
+    </span>
+  </div>
+</footer>
+
+<style>
+  footer {
+    border-top: 1px solid #f4f4f5;
+  }
+  .footer-inner {
+    max-width: 48rem;
+    margin-inline: auto;
+    width: 100%;
+    padding: 1.5rem;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font-size: 0.875rem;
+    color: #a1a1aa;
+  }
+</style>

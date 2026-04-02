@@ -1,0 +1,21 @@
+---
+import BaseLayout from "../layouts/BaseLayout.astro";
+import VoxelHero from "../components/VoxelHero.astro";
+---
+
+<BaseLayout title="NOPE">
+  <div class="full-bleed">
+    <VoxelHero />
+  </div>
+</BaseLayout>
+
+<style>
+  .full-bleed {
+    width: 100vw;
+    position: relative;
+    left: 50%;
+    right: 50%;
+    margin-left: -50vw;
+    margin-right: -50vw;
+  }
+</style>

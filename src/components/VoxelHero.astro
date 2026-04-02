@@ -1,0 +1,144 @@
+---
+
+---
+
+<section class="voxel-hero" aria-hidden="true">
+  <div class="voxel-hero__scene" id="voxel-scene"></div>
+</section>
+
+<style>
+  .voxel-hero {
+    position: relative;
+    width: 100%;
+    height: clamp(280px, 45vw, 520px);
+    overflow: hidden;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: #18181b;
+    border-bottom: 1px solid #27272a;
+  }
+
+  .voxel-hero__scene {
+    width: 100%;
+    height: 100%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  .voxel-hero__scene :global(svg) {
+    width: 100%;
+    height: 100%;
+    display: block;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .voxel-hero__scene {
+      /* static fallback rendered once */
+    }
+  }
+</style>
+
+<script>
+  import { Heerich } from "heerich";
+
+  const container = document.getElementById("voxel-scene");
+  if (!container) throw new Error("voxel-scene container not found");
+
+  const prefersReducedMotion = window.matchMedia(
+    "(prefers-reduced-motion: reduce)",
+  ).matches;
+
+  const h = new Heerich({
+    tile: 28,
+    camera: { type: "perspective", position: [23, 5.5], distance: 80 },
+    style: { fill: "#e59c20", stroke: "#18181b", strokeWidth: 0.5 },
+  });
+
+  const W = 12;
+  const H = 14;
+  const D = 4;
+
+  function buildScene() {
+    h.clear();
+
+    // N-shaped block using functional fill
+    h.applyGeometry({
+      type: "fill",
+      bounds: [
+        [0, -H, 0],
+        [W, 0, D],
+      ],
+      test: (x, y, z) => {
+        const py = -y;
+
+        // Left vertical bar
+        if (x >= 0 && x <= 2 && py >= 0 && py <= H - 1) return true;
+
+        // Right vertical bar
+        if (x >= W - 3 && x <= W - 1 && py >= 0 && py <= H - 1) return true;
+
+        // Diagonal from top-left (0, 0) to bottom-right (W-1, H-1)
+        // Perpendicular distance to the line
+        const len = Math.sqrt((W - 1) * (W - 1) + (H - 1) * (H - 1));
+        const dist = Math.abs((W - 1) * py - (H - 1) * x) / len;
+        return dist <= 1.5;
+      },
+    });
+  }
+
+  buildScene();
+
+  const outlineSvg = h.toSVG({
+    padding: 40,
+    prepend: `<defs>
+      <filter id="outline" x="-10%" y="-10%" width="120%" height="120%">
+        <feMorphology in="SourceAlpha" operator="dilate" radius="3.5" result="thick"/>
+        <feFlood flood-color="#2563eb"/>
+        <feComposite in2="thick" operator="in" result="border"/>
+        <feMerge>
+          <feMergeNode in="border"/>
+          <feMergeNode in="SourceGraphic"/>
+        </feMerge>
+      </filter>
+    </defs>
+    <g filter="url(#outline)">`,
+    append: "</g>",
+  });
+
+  container.innerHTML = outlineSvg;
+
+  if (!prefersReducedMotion) {
+    let angle = 23;
+    const speed = 0.08;
+
+    function frame() {
+      angle = (angle + speed) % 360;
+      h.setCamera({
+        position: [Math.round(angle * 10) / 10, 5.5],
+        distance: 80,
+      });
+      buildScene();
+      container.innerHTML = h.toSVG({
+        padding: 40,
+        prepend: `<defs>
+          <filter id="outline" x="-10%" y="-10%" width="120%" height="120%">
+            <feMorphology in="SourceAlpha" operator="dilate" radius="3.5" result="thick"/>
+            <feFlood flood-color="#2563eb"/>
+            <feComposite in2="thick" operator="in" result="border"/>
+            <feMerge>
+              <feMergeNode in="border"/>
+              <feMergeNode in="SourceGraphic"/>
+            </feMerge>
+          </filter>
+        </defs>
+        <g filter="url(#outline)">`,
+        append: "</g>",
+      });
+      requestAnimationFrame(frame);
+    }
+
+    requestAnimationFrame(frame);
+  }
+</script>

@@ -1,0 +1,42 @@
+---
+import BaseLayout from './BaseLayout.astro';
+
+interface Props {
+  title: string;
+  week?: number;
+  date?: string;
+}
+
+const { title, week, date } = Astro.props;
+---
+
+<BaseLayout title={title}>
+  <article>
+    <header>
+      <p class="meta">
+        {week && `Week ${week}`}{week && date && ' · '}{date}
+      </p>
+      <h1>{title}</h1>
+    </header>
+    <div class="prose">
+      <slot />
+    </div>
+  </article>
+</BaseLayout>
+
+<style>
+  header {
+    margin-bottom: 2rem;
+  }
+  .meta {
+    font-size: 0.875rem;
+    color: #a1a1aa;
+    margin: 0 0 0.5rem;
+  }
+  h1 {
+    font-size: 1.875rem;
+    font-weight: 700;
+    letter-spacing: -0.025em;
+    margin: 0;
+  }
+</style>
