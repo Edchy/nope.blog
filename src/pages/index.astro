@@ -1,26 +1,11 @@
 ---
 import BaseLayout from "../layouts/BaseLayout.astro";
+import Section from "../components/Section.astro";
 import HeroVoxel from "../components/HeroVoxel.astro";
 ---
 
 <BaseLayout title="NOPE">
-  <div class="full-bleed">
+  <Section fullHeight fullBleed>
     <HeroVoxel word="NOPE" />
-  </div>
+  </Section>
 </BaseLayout>
-
-<style>
-  .full-bleed {
-    width: 100vw;
-    position: relative;
-    left: 50%;
-    right: 50%;
-    margin-left: -50vw;
-    margin-right: -50vw;
-    min-height: 100vh;
-    min-height: 100dvh;
-    display: flex;
-    align-items: center;
-    margin-top: calc(-1 * (var(--header-height) + 2rem));
-  }
-</style>

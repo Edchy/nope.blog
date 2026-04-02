@@ -110,7 +110,7 @@ Ask these first to establish context:
 
 Once questions are answered:
 
-1. Copy agent context template into CLAUDE.md
+1. Copy agent context template into CLAUDE.md / AGENTS.md
 2. Create required artifacts based on tier
 3. Set up design tokens before writing components
 4. Establish base layout (wrappers, header, footer)

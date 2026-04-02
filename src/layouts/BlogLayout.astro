@@ -1,5 +1,6 @@
 ---
 import BaseLayout from './BaseLayout.astro';
+import Section from '../components/Section.astro';
 
 interface Props {
   title: string;
@@ -11,54 +12,47 @@ const { title, description, date } = Astro.props;
 ---
 
 <BaseLayout title={title} description={description}>
-  <section class="entry-hero">
-    <div class="entry-hero__inner">
-      {date && <p class="post-date">{date}</p>}
+  <Section fullHeight centered class="entry-header">
+    <header>
+      {date && <p class="meta">{date}</p>}
       <h1>{title}</h1>
-      {description && <p class="post-description">{description}</p>}
-    </div>
-  </section>
-  <article class="post-body">
-    <div class="prose">
-      <slot />
-    </div>
+      {description && <p class="description">{description}</p>}
+    </header>
+  </Section>
+  <article>
+    <slot />
   </article>
 </BaseLayout>
 
 <style>
-  .entry-hero {
-    min-height: 100vh;
-    min-height: 100dvh;
-    display: flex;
-    align-items: center;
-    margin-top: calc(-1 * (var(--header-height) + 2rem));
-    padding-top: calc(var(--header-height) + 2rem);
+  header {
+    max-width: var(--max-width-content);
+    padding-inline: var(--space-6);
   }
 
-  .entry-hero__inner {
-    width: 100%;
-  }
-
-  .post-date {
-    font-size: 0.875rem;
-    color: #a1a1aa;
-    margin: 0 0 0.5rem;
+  .meta {
+    font-size: var(--font-size-sm);
+    color: var(--color-text-secondary);
+    margin: 0 0 var(--space-2);
   }
 
   h1 {
-    font-size: 1.875rem;
-    font-weight: 700;
-    letter-spacing: -0.025em;
+    font-size: var(--font-size-3xl);
+    font-weight: var(--font-weight-bold);
+    letter-spacing: var(--letter-spacing-tight);
     margin: 0;
   }
 
-  .post-description {
-    margin-top: 0.75rem;
-    color: #71717a;
-    font-size: 1.125rem;
+  .description {
+    margin-top: var(--space-3);
+    color: var(--color-text-muted);
+    font-size: var(--font-size-lg);
   }
 
-  .post-body {
-    margin-top: 3rem;
+  article {
+    max-width: var(--max-width-content);
+    margin-inline: auto;
+    padding-inline: var(--space-6);
+    padding-block: var(--space-12);
   }
 </style>

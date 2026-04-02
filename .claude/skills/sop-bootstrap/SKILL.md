@@ -8,7 +8,7 @@ description: Project kickoff workflow. Determines tier (Explore/Personal/Public)
 This skill guides project kickoff. It helps you:
 1. Determine the right delivery tier
 2. Set up required artifacts
-3. Copy the agent context template into CLAUDE.md
+3. Copy the agent context template into CLAUDE.md / AGENTS.md
 4. Establish design foundations before building
 
 ## When to Load This Skill
@@ -105,7 +105,7 @@ Load these when needed:
 
 ## Conflict Resolution
 
-If existing repo instructions (CLAUDE.md, README.md) conflict with this skill:
+If existing repo instructions (CLAUDE.md / AGENTS.md, README.md) conflict with this skill:
 
 1. **Existing instructions take precedence** - The repo knows itself best
 2. **Document the conflict** - Note it in gotchas.md

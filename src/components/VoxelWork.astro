@@ -1,14 +1,12 @@
 ---
 ---
 
-<section class="voxel-work" aria-hidden="true">
+<figure class="voxel-work" aria-hidden="true">
   <div class="voxel-work__stage"></div>
   <span class="voxel-work__wordmark">NOPE</span>
-</section>
+</figure>
 
 <style>
-  @import url("https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@600;700&display=swap");
-
   .voxel-work {
     --vw-bg: #080808;
     --vw-fill: oklch(0.45 0.18 250);
@@ -18,8 +16,8 @@
 
     position: relative;
     width: 100%;
-    height: 100vh;
-    height: 100dvh;
+    height: 100%;
+    margin: 0;
     background: var(--vw-bg);
     overflow: hidden;
   }
@@ -27,9 +25,6 @@
   .voxel-work__stage {
     position: absolute;
     inset: 0;
-    display: flex;
-    align-items: center;
-    justify-content: center;
   }
 
   .voxel-work__stage :global(svg) {
@@ -40,24 +35,16 @@
 
   .voxel-work__wordmark {
     position: absolute;
-    bottom: clamp(1.5rem, 4vw, 3rem);
-    right: clamp(1.5rem, 4vw, 3rem);
+    bottom: clamp(1.25rem, 4vw, 3rem);
+    right: clamp(1.25rem, 4vw, 3rem);
     font-family: 'Space Grotesk', system-ui, sans-serif;
-    font-size: 62px;
+    font-size: clamp(48px, 8vw, 62px);
     font-weight: 700;
     color: var(--vw-text);
     letter-spacing: -0.02em;
     line-height: 1;
     z-index: 10;
     user-select: none;
-  }
-
-  @media (max-width: 40rem) {
-    .voxel-work__wordmark {
-      font-size: 48px;
-      bottom: 1.25rem;
-      right: 1.25rem;
-    }
   }
 </style>
 

@@ -1,5 +1,50 @@
 ---
-import BaseLayout from '../../layouts/BaseLayout.astro';
+import { getCollection } from 'astro:content';
+import BaseLayout from "../../layouts/BaseLayout.astro";
+import Section from "../../components/Section.astro";
+
+const entries = (await getCollection('learning-log')).sort(
+  (a, b) => b.data.date.valueOf() - a.data.date.valueOf()
+);
 ---
 
-<BaseLayout title="Learning Log — edch" />
+<BaseLayout title="Learning Log — edch">
+  <Section fullHeight centered style="background: var(--pink-200);">
+    <h1>Learning Log</h1>
+  </Section>
+  <Section>
+    <ul>
+      {entries.map((entry) => (
+        <li>
+          <a href={`/learning-log/${entry.id}`}>
+            {entry.data.title}
+            {entry.data.week && <span> — Week {entry.data.week}</span>}
+          </a>
+        </li>
+      ))}
+    </ul>
+  </Section>
+</BaseLayout>
+
+<style>
+  h1 {
+    font-size: var(--font-size-3xl);
+    font-weight: var(--font-weight-bold);
+    letter-spacing: var(--letter-spacing-tight);
+    margin: 0;
+  }
+  ul {
+    list-style: none;
+    padding: 0;
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-4);
+  }
+  a {
+    color: var(--text-primary, #18181b);
+    text-decoration: none;
+  }
+  a:hover {
+    text-decoration: underline;
+  }
+</style>

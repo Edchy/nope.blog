@@ -1,26 +1,11 @@
 ---
 import BaseLayout from "../../layouts/BaseLayout.astro";
+import Section from "../../components/Section.astro";
 import VoxelBlog from "../../components/VoxelBlog.astro";
 ---
 
 <BaseLayout title="Blog — edch">
-  <div class="blog-hero">
+  <Section fullHeight fullBleed>
     <VoxelBlog />
-  </div>
+  </Section>
 </BaseLayout>
-
-<style>
-  .blog-hero {
-    width: 100vw;
-    position: relative;
-    left: 50%;
-    right: 50%;
-    margin-left: -50vw;
-    margin-right: -50vw;
-    min-height: 100vh;
-    min-height: 100dvh;
-    display: flex;
-    align-items: center;
-    margin-top: calc(-1 * (var(--header-height) + 2rem));
-  }
-</style>

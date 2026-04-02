@@ -1,10 +1,10 @@
 ---
-import Nav from './Nav.astro';
+import Nav from "./Nav.astro";
 ---
 
 <header>
   <div class="header-inner">
-    <a href="/" class="site-title">edch</a>
+    <a href="/" class="site-title">NOPE DIGITAL</a>
     <Nav />
   </div>
 </header>
@@ -12,10 +12,8 @@ import Nav from './Nav.astro';
 <style>
   header {
     position: fixed;
-    top: 0;
-    left: 0;
-    width: 100%;
-    border-bottom: 1px solid #f4f4f5;
+    inset: 0 0 auto;
+    border-bottom: 1px solid var(--color-border);
     background: rgba(255, 255, 255, 0.92);
     backdrop-filter: blur(12px);
     z-index: 1000;
@@ -23,20 +21,18 @@ import Nav from './Nav.astro';
   .header-inner {
     max-width: var(--max-width-content);
     margin-inline: auto;
-    width: 100%;
-    padding: 0 1.5rem;
     min-height: var(--header-height);
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 1rem;
+    gap: var(--space-4);
   }
   .site-title {
-    font-weight: 600;
-    color: #18181b;
-    letter-spacing: -0.025em;
+    font-weight: var(--font-weight-semibold);
+    color: var(--color-text-primary);
+    letter-spacing: var(--letter-spacing-tight);
     text-decoration: none;
-    transition: opacity 0.15s;
+    transition: opacity var(--transition-fast);
   }
   .site-title:hover {
     opacity: 0.8;

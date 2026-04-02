@@ -1,0 +1,58 @@
+---
+interface Props {
+  fullHeight?: boolean;
+  fullBleed?: boolean;
+  centered?: boolean;
+  class?: string;
+  style?: string;
+}
+
+const {
+  fullHeight = false,
+  fullBleed = false,
+  centered = false,
+  class: className,
+  style,
+} = Astro.props;
+
+const classes = [
+  fullHeight && "section--full-height",
+  fullBleed && "section--full-bleed",
+  centered && "section--centered",
+  className,
+]
+  .filter(Boolean)
+  .join(" ");
+---
+
+<section
+  class={classes || undefined}
+  style={style}
+  data-full-bleed={fullBleed || undefined}
+>
+  <slot />
+</section>
+
+<style>
+  section {
+    display: grid;
+  }
+
+  section > :global(*) {
+    min-width: 0;
+    min-height: 0;
+  }
+
+  .section--full-height {
+    height: 100svh;
+  }
+
+  .section--full-bleed {
+    width: 100vw;
+    margin-left: calc(50% - 50vw);
+  }
+
+  .section--centered {
+    place-items: center;
+  }
+</style>

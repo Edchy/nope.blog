@@ -28,20 +28,20 @@ const { pathname } = Astro.url;
     padding: 0;
     display: flex;
     flex-wrap: wrap;
-    column-gap: 1.5rem;
-    row-gap: 0.5rem;
+    column-gap: var(--space-6);
+    row-gap: var(--space-2);
   }
   a {
-    font-size: 0.875rem;
+    font-size: var(--font-size-sm);
     text-decoration: none;
-    color: #a1a1aa;
-    transition: color 0.15s;
+    color: var(--color-text-secondary);
+    transition: color var(--transition-fast);
   }
   a:hover,
   a.active {
-    color: #18181b;
+    color: var(--color-text-primary);
   }
   a.active {
-    font-weight: 500;
+    font-weight: var(--font-weight-medium);
   }
 </style>
