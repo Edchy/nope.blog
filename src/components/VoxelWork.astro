@@ -11,9 +11,9 @@
 
   .voxel-work {
     --vw-bg: #080808;
-    --vw-fill: oklch(0.22 0.01 260);
-    --vw-fill-light: oklch(0.32 0.015 260);
-    --vw-stroke: oklch(0.38 0.02 260);
+    --vw-fill: oklch(0.45 0.18 250);
+    --vw-fill-light: oklch(0.55 0.2 250);
+    --vw-stroke: oklch(0.98 0.01 250);
     --vw-text: oklch(0.94 0.02 85);
 
     position: relative;
@@ -82,12 +82,12 @@
     };
 
     const h = new Heerich({
-      tile: 28,
-      camera: { type: 'perspective', position: [6, 8], distance: 18 },
+      tile: 42,
+      camera: { type: 'perspective', position: [6, 8], distance: 14 },
       style: {
         fill: colors.fill,
         stroke: colors.stroke,
-        strokeWidth: 0.5,
+        strokeWidth: 0.6,
       },
     });
 
@@ -209,11 +209,15 @@
 
     if (!prefersReducedMotion) {
       let rafId: number;
+      const rotationSpeed = 0.0003;
+      const radius = 12;
+      const camY = 8;
+
       const animate = (now: number) => {
-        const px = 6 + Math.sin(now * 0.00012) * 2;
-        const py = 8 + Math.cos(now * 0.0001) * 1.5;
-        const dist = 18 + Math.sin(now * 0.00008) * 2;
-        h.setCamera({ type: 'perspective', position: [px, py], distance: dist });
+        const angle = now * rotationSpeed;
+        const px = Math.cos(angle) * radius;
+        const py = Math.sin(angle) * radius;
+        h.setCamera({ type: 'perspective', position: [px + camY, py + camY], distance: 14 });
         render();
         rafId = requestAnimationFrame(animate);
       };

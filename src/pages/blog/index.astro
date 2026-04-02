@@ -1,5 +1,21 @@
 ---
 import BaseLayout from '../../layouts/BaseLayout.astro';
+import VoxelBlog from '../../components/VoxelBlog.astro';
 ---
 
-<BaseLayout title="Blog — edch" />
+<BaseLayout title="Blog — edch">
+  <div class="blog-hero">
+    <VoxelBlog />
+  </div>
+</BaseLayout>
+
+<style>
+  .blog-hero {
+    width: 100vw;
+    position: relative;
+    left: 50%;
+    right: 50%;
+    margin-left: -50vw;
+    margin-right: -50vw;
+  }
+</style>
