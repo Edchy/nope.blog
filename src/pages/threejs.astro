@@ -24,6 +24,7 @@ import BaseLayout from "../layouts/BaseLayout.astro";
     </aside>
     <div class="gallery-viewport">
       <canvas id="gallery-canvas"></canvas>
+      <div id="art-labels"></div>
       <div class="gallery-overlay" id="gallery-overlay">
         <div class="gallery-overlay-content">
           <p>Click to enter gallery</p>
@@ -125,6 +126,44 @@ import BaseLayout from "../layouts/BaseLayout.astro";
     text-transform: uppercase;
   }
 
+  #art-labels {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    overflow: hidden;
+  }
+
+  .art-label {
+    position: absolute;
+    bottom: 0;
+    left: 0;
+    padding: 6px 12px;
+    background: rgba(0, 0, 0, 0.75);
+    backdrop-filter: blur(8px);
+    border-radius: 4px;
+    color: #fff;
+    font-size: 0.8rem;
+    line-height: 1.4;
+    white-space: nowrap;
+    transform: translate(-50%, 0);
+    opacity: 0;
+    transition: opacity 0.3s;
+    pointer-events: none;
+  }
+
+  .art-label.visible {
+    opacity: 1;
+  }
+
+  .art-label-title {
+    font-weight: 600;
+  }
+
+  .art-label-artist {
+    color: #a1a1aa;
+    font-size: 0.7rem;
+  }
+
   @media (max-width: 768px) {
     .gallery-wrapper {
       flex-direction: column;
@@ -151,11 +190,11 @@ import BaseLayout from "../layouts/BaseLayout.astro";
   if (!canvas || !overlay) throw new Error('Required elements not found');
 
   const scene = new THREE.Scene();
-  scene.background = new THREE.Color(0x1a1a1a);
-  scene.fog = new THREE.Fog(0x1a1a1a, 1, 30);
+  scene.background = new THREE.Color(0x111111);
+  scene.fog = new THREE.Fog(0x111111, 1, 25);
 
   const camera = new THREE.PerspectiveCamera(75, 1, 0.1, 100);
-  camera.position.set(0, 1.6, 0);
+  camera.position.set(0, 1.6, 2);
 
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
@@ -170,69 +209,131 @@ import BaseLayout from "../layouts/BaseLayout.astro";
     renderer.setSize(w, h);
   }
   resize();
+  requestAnimationFrame(resize);
   window.addEventListener('resize', resize);
 
+  // Materials
+  const wallMat = new THREE.MeshStandardMaterial({ color: 0xd0d0d0, roughness: 0.95, side: THREE.DoubleSide });
+  const floorMat = new THREE.MeshStandardMaterial({ color: 0x1a1a1a, roughness: 0.7 });
+  const ceilingMat = new THREE.MeshStandardMaterial({ color: 0x2a2a2a, roughness: 0.9, side: THREE.DoubleSide });
+  const fixtureMat = new THREE.MeshStandardMaterial({ color: 0x333333, roughness: 0.3, metalness: 0.8 });
+  const fixtureGlowMat = new THREE.MeshBasicMaterial({ color: 0xfff5e6 });
+
   // Lighting
-  const ambientLight = new THREE.AmbientLight(0xffffff, 0.4);
+  const ambientLight = new THREE.AmbientLight(0xffffff, 0.15);
   scene.add(ambientLight);
+  const fillLight = new THREE.HemisphereLight(0xfff5e6, 0x222222, 0.2);
+  scene.add(fillLight);
 
-  const ceilingLight1 = new THREE.PointLight(0xfff5e6, 1, 15);
-  ceilingLight1.position.set(0, 3.8, 0);
-  scene.add(ceilingLight1);
-
-  const ceilingLight2 = new THREE.PointLight(0xfff5e6, 0.6, 15);
-  ceilingLight2.position.set(-4, 3.8, -4);
-  scene.add(ceilingLight2);
-
-  const ceilingLight3 = new THREE.PointLight(0xfff5e6, 0.6, 15);
-  ceilingLight3.position.set(4, 3.8, -4);
-  scene.add(ceilingLight3);
-
-  // Room dimensions
-  const roomW = 12;
+  // Room definitions: each room is { cx, cz, w, d, h }
+  // Rooms are axis-aligned boxes centered at (cx, 0, cz) with width w, depth d, height h
   const roomH = 4;
-  const roomD = 12;
 
-  // Room geometry
-  const wallMat = new THREE.MeshStandardMaterial({ color: 0xe8e8e8, roughness: 0.9, side: THREE.BackSide });
+  interface Room { cx: number; cz: number; w: number; d: number; }
 
-  const floorGeo = new THREE.PlaneGeometry(roomW, roomD);
-  const floorMat = new THREE.MeshStandardMaterial({ color: 0x2a2a2a, roughness: 0.8 });
-  const floor = new THREE.Mesh(floorGeo, floorMat);
-  floor.rotation.x = -Math.PI / 2;
-  floor.receiveShadow = true;
-  scene.add(floor);
+  const rooms: Room[] = [
+    { cx: 0, cz: 0, w: 10, d: 10 },     // Main gallery
+    { cx: 0, cz: -11, w: 6, d: 8 },     // Side room
+  ];
 
-  const ceilingGeo = new THREE.PlaneGeometry(roomW, roomD);
-  const ceilingMat = new THREE.MeshStandardMaterial({ color: 0xe0e0e0, roughness: 0.9 });
-  const ceiling = new THREE.Mesh(ceilingGeo, ceilingMat);
-  ceiling.rotation.x = Math.PI / 2;
-  ceiling.position.y = roomH;
-  scene.add(ceiling);
+  // Corridor connects them: 3 wide, from z=-5 to z=-7 (2m gap)
+  const corridorW = 3;
+  const corridorZ1 = -5;
+  const corridorZ2 = -7;
 
-  // Walls
-  const wallGeoBack = new THREE.PlaneGeometry(roomW, roomH);
-  const wallBack = new THREE.Mesh(wallGeoBack, new THREE.MeshStandardMaterial({ color: 0xe8e8e8, roughness: 0.9 }));
-  wallBack.position.set(0, roomH / 2, -roomD / 2);
-  scene.add(wallBack);
+  // Build floor and ceiling for each room
+  rooms.forEach((room) => {
+    const floor = new THREE.Mesh(new THREE.PlaneGeometry(room.w, room.d), floorMat);
+    floor.rotation.x = -Math.PI / 2;
+    floor.position.set(room.cx, 0, room.cz);
+    floor.receiveShadow = true;
+    scene.add(floor);
 
-  const wallFront = new THREE.Mesh(wallGeoBack, new THREE.MeshStandardMaterial({ color: 0xe8e8e8, roughness: 0.9 }));
-  wallFront.position.set(0, roomH / 2, roomD / 2);
-  wallFront.rotation.y = Math.PI;
-  scene.add(wallFront);
+    const ceil = new THREE.Mesh(new THREE.PlaneGeometry(room.w, room.d), ceilingMat);
+    ceil.rotation.x = Math.PI / 2;
+    ceil.position.set(room.cx, roomH, room.cz);
+    scene.add(ceil);
+  });
 
-  const wallGeoSide = new THREE.PlaneGeometry(roomD, roomH);
-  const wallLeft = new THREE.Mesh(wallGeoSide, new THREE.MeshStandardMaterial({ color: 0xe8e8e8, roughness: 0.9 }));
-  wallLeft.position.set(-roomW / 2, roomH / 2, 0);
-  wallLeft.rotation.y = Math.PI / 2;
-  scene.add(wallLeft);
+  // Build walls with openings
+  // Collectible walls for raycasting
+  const walls: THREE.Mesh[] = [];
 
-  const wallRight = new THREE.Mesh(wallGeoSide, new THREE.MeshStandardMaterial({ color: 0xe8e8e8, roughness: 0.9 }));
-  wallRight.position.set(roomW / 2, roomH / 2, 0);
-  wallRight.rotation.y = -Math.PI / 2;
-  scene.add(wallRight);
+  function addWallSegment(x1: number, z1: number, x2: number, z2: number, y: number, h: number) {
+    const dx = x2 - x1;
+    const dz = z2 - z1;
+    const len = Math.sqrt(dx * dx + dz * dz);
+    const geo = new THREE.PlaneGeometry(len, h);
+    const mesh = new THREE.Mesh(geo, wallMat);
+    mesh.position.set((x1 + x2) / 2, y / 2, (z1 + z2) / 2);
+    if (Math.abs(dz) > Math.abs(dx)) {
+      mesh.rotation.y = dx > 0 ? Math.PI / 2 : -Math.PI / 2;
+    }
+    scene.add(mesh);
+    walls.push(mesh);
+    return mesh;
+  }
 
-  // Generate art textures on canvas
+  // Room 1 walls (with doorway on back wall)
+  const r1 = rooms[0];
+  const r1xMin = r1.cx - r1.w / 2;
+  const r1xMax = r1.cx + r1.w / 2;
+  const r1zMin = r1.cz - r1.d / 2; // back
+  const r1zMax = r1.cz + r1.d / 2; // front
+
+  // Front wall (full)
+  addWallSegment(r1xMin, r1zMax, r1xMax, r1zMax, roomH, roomH);
+
+  // Left wall (full)
+  addWallSegment(r1xMin, r1zMax, r1xMin, r1zMin, roomH, roomH);
+
+  // Right wall (full)
+  addWallSegment(r1xMax, r1zMin, r1xMax, r1zMax, roomH, roomH);
+
+  // Back wall — two segments with doorway gap in the middle
+  const doorHalfW = corridorW / 2;
+  addWallSegment(r1xMin, r1zMin, -doorHalfW, r1zMin, roomH, roomH);
+  addWallSegment(doorHalfW, r1zMin, r1xMax, r1zMin, roomH, roomH);
+
+  // Corridor side walls
+  // Floor and ceiling for corridor
+  const corrFloor = new THREE.Mesh(new THREE.PlaneGeometry(corridorW, corridorZ1 - corridorZ2), floorMat);
+  corrFloor.rotation.x = -Math.PI / 2;
+  corrFloor.position.set(0, 0, (corridorZ1 + corridorZ2) / 2);
+  corrFloor.receiveShadow = true;
+  scene.add(corrFloor);
+
+  const corrCeil = new THREE.Mesh(new THREE.PlaneGeometry(corridorW, corridorZ1 - corridorZ2), ceilingMat);
+  corrCeil.rotation.x = Math.PI / 2;
+  corrCeil.position.set(0, roomH, (corridorZ1 + corridorZ2) / 2);
+  scene.add(corrCeil);
+
+  // Corridor left wall
+  addWallSegment(-doorHalfW, corridorZ1, -doorHalfW, corridorZ2, roomH, roomH);
+  // Corridor right wall
+  addWallSegment(doorHalfW, corridorZ1, doorHalfW, corridorZ2, roomH, roomH);
+
+  // Room 2 walls (with doorway on front wall connecting to corridor)
+  const r2 = rooms[1];
+  const r2xMin = r2.cx - r2.w / 2;
+  const r2xMax = r2.cx + r2.w / 2;
+  const r2zMin = r2.cz - r2.d / 2; // back
+  const r2zMax = r2.cz + r2.d / 2; // front
+
+  // Back wall (full)
+  addWallSegment(r2xMin, r2zMin, r2xMax, r2zMin, roomH, roomH);
+
+  // Left wall (full)
+  addWallSegment(r2xMin, r2zMax, r2xMin, r2zMin, roomH, roomH);
+
+  // Right wall (full)
+  addWallSegment(r2xMax, r2zMin, r2xMax, r2zMax, roomH, roomH);
+
+  // Front wall — two segments with doorway gap
+  addWallSegment(r2xMin, r2zMax, -doorHalfW, r2zMax, roomH, roomH);
+  addWallSegment(doorHalfW, r2zMax, r2xMax, r2zMax, roomH, roomH);
+
+  // Art textures
   function createArtTexture(draw: (ctx: CanvasRenderingContext2D, w: number, h: number) => void, w = 512, h = 512): THREE.CanvasTexture {
     const c = document.createElement('canvas');
     c.width = w;
@@ -244,10 +345,19 @@ import BaseLayout from "../layouts/BaseLayout.astro";
     return tex;
   }
 
-  // Art pieces — abstract canvas textures
-  const artworks: { texture: THREE.CanvasTexture; pos: [number, number, number]; rot: [number, number, number]; w: number; h: number }[] = [];
+  interface ArtPiece {
+    texture: THREE.CanvasTexture;
+    pos: [number, number, number];
+    rot: [number, number, number];
+    w: number;
+    h: number;
+    title: string;
+    artist: string;
+  }
 
-  // Piece 1 — Gradient circles
+  const artworks: ArtPiece[] = [];
+
+  // Room 1 art — back wall
   artworks.push({
     texture: createArtTexture((ctx, w, h) => {
       ctx.fillStyle = '#1a1a2e';
@@ -259,13 +369,14 @@ import BaseLayout from "../layouts/BaseLayout.astro";
         ctx.fill();
       }
     }),
-    pos: [-5, 1.8, -5.9],
+    pos: [-3.5, 1.8, -4.95],
     rot: [0, 0, 0],
-    w: 2.5,
-    h: 2.5,
+    w: 2,
+    h: 2,
+    title: 'Depths',
+    artist: 'Generative Algorithm',
   });
 
-  // Piece 2 — Bold stripes
   artworks.push({
     texture: createArtTexture((ctx, w, h) => {
       const colors = ['#ff6b6b', '#f4f4f5', '#18181b', '#6bafff', '#f4f4f5'];
@@ -275,13 +386,80 @@ import BaseLayout from "../layouts/BaseLayout.astro";
         ctx.fillRect(0, i * stripeH, w, stripeH);
       });
     }),
-    pos: [0, 1.8, -5.9],
+    pos: [3.5, 1.8, -4.95],
     rot: [0, 0, 0],
     w: 2,
     h: 3,
+    title: 'Intervals',
+    artist: 'Color Theory',
   });
 
-  // Piece 3 — Grid pattern
+  // Room 1 — left wall
+  artworks.push({
+    texture: createArtTexture((ctx, w, h) => {
+      ctx.fillStyle = '#18181b';
+      ctx.fillRect(0, 0, w, h);
+      ctx.strokeStyle = '#ff6b6b';
+      ctx.lineWidth = 4;
+      for (let i = 0; i < 20; i++) {
+        ctx.beginPath();
+        ctx.moveTo(Math.random() * w, Math.random() * h);
+        ctx.bezierCurveTo(Math.random() * w, Math.random() * h, Math.random() * w, Math.random() * h, Math.random() * w, Math.random() * h);
+        ctx.stroke();
+      }
+    }),
+    pos: [-4.95, 1.8, 0],
+    rot: [0, Math.PI / 2, 0],
+    w: 2.5,
+    h: 2,
+    title: 'Motion Study',
+    artist: 'Random Walks',
+  });
+
+  // Room 1 — right wall
+  artworks.push({
+    texture: createArtTexture((ctx, w, h) => {
+      ctx.fillStyle = '#2a2a2a';
+      ctx.fillRect(0, 0, w, h);
+      for (let i = 0; i < 50; i++) {
+        ctx.fillStyle = `hsla(${Math.random() * 360}, 80%, 60%, 0.7)`;
+        ctx.beginPath();
+        ctx.arc(Math.random() * w, Math.random() * h, 10 + Math.random() * 40, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }),
+    pos: [4.95, 1.8, 0],
+    rot: [0, -Math.PI / 2, 0],
+    w: 2.5,
+    h: 2,
+    title: 'Constellation',
+    artist: 'Stochastic Fields',
+  });
+
+  // Room 2 art — back wall
+  artworks.push({
+    texture: createArtTexture((ctx, w, h) => {
+      const grad = ctx.createLinearGradient(0, 0, w, h);
+      grad.addColorStop(0, '#6bafff');
+      grad.addColorStop(0.5, '#a1a1aa');
+      grad.addColorStop(1, '#ff6b6b');
+      ctx.fillStyle = grad;
+      ctx.fillRect(0, 0, w, h);
+      ctx.fillStyle = '#fff';
+      ctx.font = 'bold 80px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('NOPE', w / 2, h / 2);
+    }),
+    pos: [0, 1.8, -14.95],
+    rot: [0, 0, 0],
+    w: 2.5,
+    h: 2.5,
+    title: 'Identity',
+    artist: 'NOPE Studio',
+  });
+
+  // Room 2 — left wall
   artworks.push({
     texture: createArtTexture((ctx, w, h) => {
       ctx.fillStyle = '#f4f4f5';
@@ -299,71 +477,39 @@ import BaseLayout from "../layouts/BaseLayout.astro";
         }
       }
     }),
-    pos: [5, 1.8, -5.9],
-    rot: [0, 0, 0],
+    pos: [-2.95, 1.8, -11],
+    rot: [0, Math.PI / 2, 0],
     w: 2,
     h: 2,
+    title: 'Grid Theory',
+    artist: 'Systematic Design',
   });
 
-  // Piece 4 — Left wall
+  // Room 2 — right wall
   artworks.push({
     texture: createArtTexture((ctx, w, h) => {
-      ctx.fillStyle = '#18181b';
+      ctx.fillStyle = '#0d0d0d';
       ctx.fillRect(0, 0, w, h);
-      ctx.strokeStyle = '#ff6b6b';
-      ctx.lineWidth = 4;
-      for (let i = 0; i < 20; i++) {
+      ctx.strokeStyle = '#6bafff';
+      ctx.lineWidth = 3;
+      for (let i = 0; i < 15; i++) {
+        const x = Math.random() * w;
+        const y = Math.random() * h;
+        const r = 20 + Math.random() * 60;
         ctx.beginPath();
-        ctx.moveTo(Math.random() * w, Math.random() * h);
-        ctx.bezierCurveTo(Math.random() * w, Math.random() * h, Math.random() * w, Math.random() * h, Math.random() * w, Math.random() * h);
+        ctx.arc(x, y, r, 0, Math.PI * 2);
         ctx.stroke();
       }
     }),
-    pos: [-5.9, 1.8, -2],
-    rot: [0, Math.PI / 2, 0],
-    w: 2.5,
-    h: 2,
-  });
-
-  // Piece 5 — Right wall
-  artworks.push({
-    texture: createArtTexture((ctx, w, h) => {
-      ctx.fillStyle = '#2a2a2a';
-      ctx.fillRect(0, 0, w, h);
-      for (let i = 0; i < 50; i++) {
-        ctx.fillStyle = `hsla(${Math.random() * 360}, 80%, 60%, 0.7)`;
-        ctx.beginPath();
-        ctx.arc(Math.random() * w, Math.random() * h, 10 + Math.random() * 40, 0, Math.PI * 2);
-        ctx.fill();
-      }
-    }),
-    pos: [5.9, 1.8, 2],
+    pos: [2.95, 1.8, -11],
     rot: [0, -Math.PI / 2, 0],
-    w: 3,
-    h: 2,
-  });
-
-  // Piece 6 — Back wall right side
-  artworks.push({
-    texture: createArtTexture((ctx, w, h) => {
-      const grad = ctx.createLinearGradient(0, 0, w, h);
-      grad.addColorStop(0, '#6bafff');
-      grad.addColorStop(0.5, '#a1a1aa');
-      grad.addColorStop(1, '#ff6b6b');
-      ctx.fillStyle = grad;
-      ctx.fillRect(0, 0, w, h);
-      ctx.fillStyle = '#fff';
-      ctx.font = 'bold 80px sans-serif';
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
-      ctx.fillText('NOPE', w / 2, h / 2);
-    }),
-    pos: [3, 1.8, -5.9],
-    rot: [0, 0, 0],
     w: 2,
     h: 2,
+    title: 'Orbital',
+    artist: 'Circle Studies',
   });
 
+  // Place artworks with frames, spotlights, and fixtures
   artworks.forEach((art) => {
     const geo = new THREE.PlaneGeometry(art.w, art.h);
     const mat = new THREE.MeshStandardMaterial({ map: art.texture, roughness: 0.6 });
@@ -372,46 +518,79 @@ import BaseLayout from "../layouts/BaseLayout.astro";
     mesh.rotation.set(...art.rot);
     scene.add(mesh);
 
-    // Frame
     const frameMat = new THREE.MeshStandardMaterial({ color: 0x333333, roughness: 0.4 });
-    const frameThickness = 0.06;
-    const frameDepth = 0.04;
+    const ft = 0.06;
+    const fd = 0.04;
 
-    const top = new THREE.Mesh(new THREE.BoxGeometry(art.w + frameThickness * 2, frameThickness, frameDepth), frameMat);
-    top.position.set(art.pos[0], art.pos[1] + art.h / 2 + frameThickness / 2, art.pos[2]);
-    top.rotation.set(...art.rot);
-    scene.add(top);
+    const addFramePiece = (geo: THREE.BufferGeometry, pos: THREE.Vector3, rot: THREE.Euler) => {
+      const m = new THREE.Mesh(geo, frameMat);
+      m.position.copy(pos);
+      m.rotation.copy(rot);
+      scene.add(m);
+    };
 
-    const bottom = new THREE.Mesh(new THREE.BoxGeometry(art.w + frameThickness * 2, frameThickness, frameDepth), frameMat);
-    bottom.position.set(art.pos[0], art.pos[1] - art.h / 2 - frameThickness / 2, art.pos[2]);
-    bottom.rotation.set(...art.rot);
-    scene.add(bottom);
+    addFramePiece(
+      new THREE.BoxGeometry(art.w + ft * 2, ft, fd),
+      new THREE.Vector3(art.pos[0], art.pos[1] + art.h / 2 + ft / 2, art.pos[2]),
+      new THREE.Euler(...art.rot)
+    );
+    addFramePiece(
+      new THREE.BoxGeometry(art.w + ft * 2, ft, fd),
+      new THREE.Vector3(art.pos[0], art.pos[1] - art.h / 2 - ft / 2, art.pos[2]),
+      new THREE.Euler(...art.rot)
+    );
+    addFramePiece(
+      new THREE.BoxGeometry(ft, art.h, fd),
+      new THREE.Vector3(art.pos[0] - art.w / 2 - ft / 2, art.pos[1], art.pos[2]),
+      new THREE.Euler(...art.rot)
+    );
+    addFramePiece(
+      new THREE.BoxGeometry(ft, art.h, fd),
+      new THREE.Vector3(art.pos[0] + art.w / 2 + ft / 2, art.pos[1], art.pos[2]),
+      new THREE.Euler(...art.rot)
+    );
 
-    const left = new THREE.Mesh(new THREE.BoxGeometry(frameThickness, art.h, frameDepth), frameMat);
-    left.position.set(art.pos[0] - art.w / 2 - frameThickness / 2, art.pos[1], art.pos[2]);
-    left.rotation.set(...art.rot);
-    scene.add(left);
+    // Spotlight
+    const spotlight = new THREE.SpotLight(0xfff5e6, 3, 8, Math.PI / 6, 0.5, 1.5);
+    const artNormal = new THREE.Vector3(0, 0, 1).applyEuler(new THREE.Euler(...art.rot));
+    const lightPos = new THREE.Vector3(art.pos[0], art.pos[1] + 1.5, art.pos[2]).add(artNormal.clone().multiplyScalar(1.2));
+    spotlight.position.copy(lightPos);
+    spotlight.target.position.set(...art.pos);
+    scene.add(spotlight);
+    scene.add(spotlight.target);
 
-    const right = new THREE.Mesh(new THREE.BoxGeometry(frameThickness, art.h, frameDepth), frameMat);
-    right.position.set(art.pos[0] + art.w / 2 + frameThickness / 2, art.pos[1], art.pos[2]);
-    right.rotation.set(...art.rot);
-    scene.add(right);
+    // Ceiling fixture
+    const housing = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.12, 0.15, 12), fixtureMat);
+    housing.position.set(lightPos.x, roomH - 0.075, lightPos.z);
+    scene.add(housing);
+
+    const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.04, 8, 8), fixtureGlowMat);
+    bulb.position.set(lightPos.x, roomH - 0.18, lightPos.z);
+    scene.add(bulb);
+
+    const fixtureGlow = new THREE.PointLight(0xfff5e6, 0.3, 4);
+    fixtureGlow.position.set(lightPos.x, roomH - 0.2, lightPos.z);
+    scene.add(fixtureGlow);
+  });
+
+  // Create HTML label elements for each artwork
+  const labelsContainer = document.getElementById('art-labels')!;
+  const labelEls: { el: HTMLDivElement; pos: THREE.Vector3 }[] = [];
+
+  artworks.forEach((art) => {
+    const el = document.createElement('div');
+    el.className = 'art-label';
+    el.innerHTML = `<span class="art-label-title">${art.title}</span><br><span class="art-label-artist">${art.artist}</span>`;
+    labelsContainer.appendChild(el);
+    labelEls.push({ el, pos: new THREE.Vector3(...art.pos) });
   });
 
   // PointerLock controls
   const controls = new PointerLockControls(camera, document.body);
 
-  overlay.addEventListener('click', () => {
-    controls.lock();
-  });
-
-  controls.addEventListener('lock', () => {
-    overlay.classList.add('hidden');
-  });
-
-  controls.addEventListener('unlock', () => {
-    overlay.classList.remove('hidden');
-  });
+  overlay.addEventListener('click', () => controls.lock());
+  controls.addEventListener('lock', () => overlay.classList.add('hidden'));
+  controls.addEventListener('unlock', () => overlay.classList.remove('hidden'));
 
   // WASD movement
   const keys = { forward: false, backward: false, left: false, right: false };
@@ -424,7 +603,6 @@ import BaseLayout from "../layouts/BaseLayout.astro";
       case 'KeyD': case 'ArrowRight': keys.right = true; break;
     }
   });
-
   document.addEventListener('keyup', (e) => {
     switch (e.code) {
       case 'KeyW': case 'ArrowUp': keys.forward = false; break;
@@ -434,11 +612,21 @@ import BaseLayout from "../layouts/BaseLayout.astro";
     }
   });
 
+  // Raycasting collision detection
+  const collisionRaycaster = new THREE.Raycaster();
+  const collisionDist = 0.6;
+  const playerRadius = 0.4;
+
+  function canMove(from: THREE.Vector3, dir: THREE.Vector3): boolean {
+    if (dir.lengthSq() < 0.001) return true;
+    collisionRaycaster.set(from, dir.clone().normalize());
+    const hits = collisionRaycaster.intersectObjects(walls);
+    return hits.length === 0 || hits[0].distance > collisionDist;
+  }
+
   const velocity = new THREE.Vector3();
   const direction = new THREE.Vector3();
   const speed = 5;
-  const halfRoom = roomW / 2 - 0.5;
-  const halfRoomD = roomD / 2 - 0.5;
   let rafId: number;
   let prevTime = performance.now();
 
@@ -459,14 +647,59 @@ import BaseLayout from "../layouts/BaseLayout.astro";
       if (keys.forward || keys.backward) velocity.z -= direction.z * speed * delta;
       if (keys.left || keys.right) velocity.x -= direction.x * speed * delta;
 
-      controls.moveRight(-velocity.x);
-      controls.moveForward(-velocity.z);
+      // Get movement vectors
+      const forward = new THREE.Vector3();
+      camera.getWorldDirection(forward);
+      forward.y = 0;
+      forward.normalize();
 
-      // Clamp to room bounds
-      camera.position.x = THREE.MathUtils.clamp(camera.position.x, -halfRoom, halfRoom);
-      camera.position.z = THREE.MathUtils.clamp(camera.position.z, -halfRoomD, halfRoomD);
+      const right = new THREE.Vector3().crossVectors(forward, new THREE.Vector3(0, 1, 0));
+
+      // Test forward/backward movement
+      if (Math.abs(velocity.z) > 0.01) {
+        const moveDir = forward.clone().multiplyScalar(-velocity.z);
+        if (canMove(camera.position, moveDir)) {
+          controls.moveForward(-velocity.z);
+        } else {
+          // Try sliding along wall (X only)
+          velocity.z = 0;
+        }
+      }
+
+      // Test left/right movement
+      if (Math.abs(velocity.x) > 0.01) {
+        const moveDir = right.clone().multiplyScalar(-velocity.x);
+        if (canMove(camera.position, moveDir)) {
+          controls.moveRight(-velocity.x);
+        } else {
+          velocity.x = 0;
+        }
+      }
+
       camera.position.y = 1.6;
     }
+
+    // Update artwork labels — show when close, position at art center
+    const viewport = canvas.parentElement!;
+    const vw = viewport.clientWidth;
+    const vh = viewport.clientHeight;
+
+    labelEls.forEach(({ el, pos }) => {
+      const dist = camera.position.distanceTo(pos);
+      if (dist < 4 && controls.isLocked) {
+        // Project 3D position to screen
+        const screenPos = pos.clone();
+        screenPos.y -= 0.4; // Below center of artwork
+        screenPos.project(camera);
+        const x = (screenPos.x * 0.5 + 0.5) * vw;
+        const y = (-screenPos.y * 0.5 + 0.5) * vh;
+        el.style.left = `${x}px`;
+        el.style.top = `${y}px`;
+        el.classList.add('visible');
+      } else {
+        el.classList.remove('visible');
+      }
+    });
 
     renderer.render(scene, camera);
   };

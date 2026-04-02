@@ -1,5 +1,20 @@
 ---
-import BaseLayout from '../layouts/BaseLayout.astro';
+import Section from "../components/Section.astro";
+import BaseLayout from "../layouts/BaseLayout.astro";
 ---
 
-<BaseLayout title="Resources — edch" />
+<BaseLayout title="Resources">
+  <Section fullHeight>
+    <h1>Resources</h1>
+    <h1 style="font-family: var(--font-cabinet-grotesk)">Cabinet test</h1>
+    <p>
+      Add all my bookmarks and tools/frameworks/libraries i use. Exempel Astro,
+      Claude Code,
+    </p>
+    <ul>
+      <li><a href="https://github.com/nope/nope">GitHub Repository</a></li>
+      <li><a href="https://docs.nope.dev">Documentation</a></li>
+      <li><a href="https://tutorials.nope.dev">Tutorials</a></li>
+    </ul>
+  </Section>
+</BaseLayout>
