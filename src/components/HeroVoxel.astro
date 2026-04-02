@@ -1,0 +1,139 @@
+---
+interface Props {
+  word?: string;
+}
+
+const { word = 'NOPE' } = Astro.props;
+---
+
+<section class="hero-voxel" aria-hidden="true" data-word={word}>
+  <div class="hero-voxel__stage"></div>
+</section>
+
+<style>
+  @import url("https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600&display=swap");
+
+  .hero-voxel {
+    --hv-bg: #0a0a0a;
+    --hv-ink: oklch(0.96 0.02 85);
+    --hv-ink-mid: oklch(0.82 0.015 85);
+    --hv-ink-far: oklch(0.62 0.01 85);
+
+    position: relative;
+    width: 100%;
+    min-height: clamp(420px, 56vh, 680px);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: var(--hv-bg);
+    overflow: hidden;
+  }
+
+  .hero-voxel__stage {
+    width: 100%;
+    height: 100%;
+    position: absolute;
+    inset: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  .hero-voxel__stage :global(svg) {
+    width: 100%;
+    height: 100%;
+    display: block;
+  }
+</style>
+
+<script>
+  import { Heerich } from 'heerich';
+
+  document.querySelectorAll<HTMLElement>('.hero-voxel').forEach((section) => {
+    const stage = section.querySelector<HTMLElement>('.hero-voxel__stage');
+    if (!stage) return;
+
+    const word = section.dataset.word || 'NOPE';
+    const prefersReducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+    const styles = getComputedStyle(section);
+    const token = (name: string, fallback: string) =>
+      styles.getPropertyValue(name)?.trim() || fallback;
+
+    const colors = {
+      bg: token('--hv-bg', '#0a0a0a'),
+      ink: token('--hv-ink', '#f5f3ed'),
+      inkMid: token('--hv-ink-mid', '#ccc9be'),
+      inkFar: token('--hv-ink-far', '#8a877d'),
+    };
+
+    const h = new Heerich({
+      tile: 38,
+      camera: { type: 'oblique', angle: 315, distance: 22 },
+      style: { fill: colors.bg, stroke: colors.bg, strokeWidth: 0 },
+    });
+
+    const glyph = (char: string, fill: string) => `
+      <text
+        font-family="'Space Grotesk', 'Helvetica Neue', sans-serif"
+        font-size="19"
+        font-weight="600"
+        fill="${fill}"
+        text-anchor="middle"
+        dominant-baseline="central"
+        letter-spacing="0.28em"
+      >${char}</text>
+    `;
+
+    function buildScene() {
+      h.clear();
+
+      const cols = 10;
+      const rows = 16;
+      const dx = 1.75;
+      const dz = 0.85;
+
+      for (let row = 0; row < rows; row++) {
+        const depth = row / (rows - 1);
+        const tint = depth < 0.3 ? colors.ink : depth < 0.65 ? colors.inkMid : colors.inkFar;
+        const drift = Math.sin(row * 0.4) * 0.2;
+
+        for (let col = 0; col < cols; col++) {
+          const char = word[(col + row) % word.length];
+          const x = col * dx + drift;
+          const z = row * dz;
+
+          h.applyGeometry({
+            type: 'box',
+            position: [x, 0, z],
+            size: 1,
+            opaque: false,
+            content: glyph(char, tint),
+          });
+        }
+      }
+    }
+
+    const render = () => {
+      stage.innerHTML = h.toSVG({ padding: 32 });
+    };
+
+    buildScene();
+    render();
+
+    if (!prefersReducedMotion) {
+      let rafId: number;
+      const animate = (now: number) => {
+        const angle = 315 + Math.sin(now * 0.0002) * 12;
+        const distance = 22 + Math.cos(now * 0.00015) * 1.8;
+        h.setCamera({ type: 'oblique', angle, distance });
+        render();
+        rafId = requestAnimationFrame(animate);
+      };
+      rafId = requestAnimationFrame(animate);
+
+      // Cleanup on navigation (Astro view transitions)
+      document.addEventListener('astro:before-swap', () => cancelAnimationFrame(rafId), { once: true });
+    }
+  });
+</script>
