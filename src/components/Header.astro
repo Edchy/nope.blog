@@ -16,6 +16,7 @@ import Nav from "./Nav.astro";
     /*backdrop-filter: blur(12px);*/
     z-index: 1000;
     transition: transform 0.3s ease;
+    view-transition-name: header;
   }
   header.hidden {
     transform: translateY(-100%);
@@ -31,9 +32,8 @@ import Nav from "./Nav.astro";
   }
   .site-title {
     font-family: var(--font-family-base);
-    font-weight: var(--font-weight-semibold);
+    font-weight: var(--font-weight-normal);
     color: var(--color-text-primary);
-    letter-spacing: var(--letter-spacing-tight);
     text-decoration: none;
     transition: opacity var(--transition-fast);
   }

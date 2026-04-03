@@ -7,16 +7,11 @@
 
 <style>
   .voxel {
-    --voxel-bg: #050505;
-    --voxel-ink: oklch(0.94 0.04 100);
-    --voxel-ink-soft: oklch(0.88 0.03 100);
-    --voxel-ink-muted: oklch(0.78 0.02 100);
-
     position: relative;
     width: 100%;
     height: 100%;
     margin: 0;
-    background: var(--voxel-bg);
+    background: var(--color-background);
     overflow: hidden;
   }
 
@@ -36,99 +31,105 @@
   import { Heerich } from 'heerich';
 
   function init() {
-  const container = document.getElementById('voxel-scene');
-  if (!container) return;
+    const container = document.getElementById('voxel-scene');
+    if (!container) return;
 
-  const prefersReducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const prefersReducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-  const scope = container.closest('.voxel');
-  const palette = getComputedStyle(scope ?? document.documentElement);
-  const token = (name: string, fallback: string) => palette.getPropertyValue(name)?.trim() || fallback;
+    const scope = container.closest('.voxel');
+    const palette = getComputedStyle(scope ?? document.documentElement);
+    const token = (name: string, fallback: string) => palette.getPropertyValue(name)?.trim() || fallback;
 
-  const colors = {
-    bg: token('--voxel-bg', '#050505'),
-    ink: token('--voxel-ink', '#f6f2e9'),
-    inkSoft: token('--voxel-ink-soft', '#e5e0d3'),
-    inkMuted: token('--voxel-ink-muted', '#bfb8a9'),
-  };
+    const brand  = token('--brand-clr',        'oklch(0.45 0.18 250)');
+    const bg     = token('--color-background',  '#ffffff');
 
-  const h = new Heerich({
-    tile: 34,
-    camera: { type: 'oblique', angle: 320, distance: 24 },
-    style: { fill: colors.bg, stroke: colors.bg, strokeWidth: 0 },
-  });
+    // Derive lighter/darker faces from brand using color-mix
+    const brandLight = `color-mix(in oklch, ${brand}, white 30%)`;
+    const brandDark  = `color-mix(in oklch, ${brand}, black 25%)`;
 
-  const glyph = (char: string, fill: string) => `
-    <text
-      font-family="'Space Grotesk', 'Helvetica Neue', sans-serif"
-      font-size="18"
-      font-weight="500"
-      fill="${fill}"
-      text-anchor="middle"
-      dominant-baseline="central"
-      letter-spacing="0.32em"
-    >${char}</text>
-  `;
+    const h = new Heerich({
+      tile: 36,
+      camera: { type: 'perspective', position: [6, 8], distance: 14 },
+      style: { fill: brand, stroke: bg, strokeWidth: 0.5 },
+    });
 
-  function buildScene() {
-    h.clear();
+    // Spiral staircase: each step rotates ~40° around center and rises 1 unit
+    const STEPS = 18;
+    const RADIUS = 5;
+    const STEP_W = 4;
+    const STEP_D = 2;
+    const cx = 8;
+    const cz = 8;
 
-    // ONLY content voxels - no solid geometry, just floating letters
-    const word = 'NOPE';
-    const cols = 8;
-    const rows = 18;
-    const startX = 0;
-    const startZ = 0;
-    const dx = 1.9;
-    const dz = 0.9;
+    for (let i = 0; i < STEPS; i++) {
+      const angle = (i / STEPS) * Math.PI * 2 * 1.5; // 1.5 full rotations
+      const x = Math.round(cx + Math.cos(angle) * RADIUS - STEP_W / 2);
+      const z = Math.round(cz + Math.sin(angle) * RADIUS - STEP_D / 2);
+      const y = i;
 
-    for (let row = 0; row < rows; row++) {
-      const rowRatio = row / (rows - 1);
-      const tint = rowRatio < 0.35 ? colors.ink : rowRatio < 0.7 ? colors.inkSoft : colors.inkMuted;
-      const yPos = 0;
-      const wobble = Math.sin(row * 0.35) * 0.25;
-
-      for (let col = 0; col < cols; col++) {
-        const char = word[(col + row) % word.length];
-        const xPos = startX + col * dx + wobble;
-        const zPos = startZ + row * dz;
-
-        h.applyGeometry({
-          type: 'box',
-          position: [xPos, yPos, zPos],
-          size: 1,
-          opaque: false,
-          content: glyph(char, tint),
-        });
-      }
+      h.applyGeometry({
+        type: 'box',
+        position: [x, y, z],
+        size: [STEP_W, 1, STEP_D],
+        opaque: false,
+        style: {
+          top:     { fill: brandLight, stroke: bg, strokeWidth: 0.5 },
+          front:   { fill: brand,      stroke: bg, strokeWidth: 0.5 },
+          left:    { fill: brandDark,  stroke: bg, strokeWidth: 0.5 },
+          default: { fill: brandDark,  stroke: bg, strokeWidth: 0.5 },
+        },
+      });
     }
-  }
 
-  const render = () => {
-    container.innerHTML = h.toSVG({ padding: 24 });
-  };
+    // Central column
+    h.applyGeometry({
+      type: 'box',
+      position: [cx - 1, 0, cz - 1],
+      size: [2, STEPS, 2],
+      opaque: false,
+      style: {
+        top:     { fill: brandLight, stroke: bg, strokeWidth: 0.5 },
+        front:   { fill: brand,      stroke: bg, strokeWidth: 0.5 },
+        left:    { fill: brandDark,  stroke: bg, strokeWidth: 0.5 },
+        default: { fill: brandDark,  stroke: bg, strokeWidth: 0.5 },
+      },
+    });
 
-  buildScene();
-  render();
-
-  if (!prefersReducedMotion) {
-    let rafId: number;
-    const animate = (now: number) => {
-      const angle = 320 + Math.sin(now * 0.00025) * 10;
-      const distance = 21 + Math.cos(now * 0.00018) * 1.4;
-      h.setCamera({ type: 'oblique', angle, distance });
-      render();
-      rafId = requestAnimationFrame(animate);
+    const render = () => {
+      container.innerHTML = h.toSVG({ padding: 40 });
     };
 
-    rafId = requestAnimationFrame(animate);
+    render();
 
-    document.addEventListener(
-      'astro:before-swap',
-      () => cancelAnimationFrame(rafId),
-      { once: true },
-    );
-  }
+    if (!prefersReducedMotion) {
+      let rafId: number;
+      const radius = 13;
+      const camY = 9;
+      const rotSpeed = 0.00014;
+
+      const animate = (now: number) => {
+        const angle = now * rotSpeed;
+        const px = Math.cos(angle) * radius;
+        const py = Math.sin(angle * 0.6) * radius;
+        const drift = Math.sin(now * 0.00008) * 1.5;
+        const dist  = 14 + Math.sin(now * 0.00005) * 1.5;
+        h.setCamera({
+          type: 'perspective',
+          position: [px + camY, py + camY + drift],
+          distance: dist,
+        });
+        render();
+        rafId = requestAnimationFrame(animate);
+      };
+
+      rafId = requestAnimationFrame(animate);
+
+      document.addEventListener(
+        'astro:before-swap',
+        () => cancelAnimationFrame(rafId),
+        { once: true },
+      );
+    }
   }
 
   document.addEventListener('astro:page-load', init);
