@@ -184,11 +184,66 @@ import BaseLayout from "../layouts/BaseLayout.astro";
     scene.add(mesh);
   }
 
+  const WALL_THICKNESS = 0.2;
+
   function addWall(x: number, z: number, w: number, rotY: number) {
-    const mesh = new THREE.Mesh(new THREE.PlaneGeometry(w, H), wallMat);
+    const mesh = new THREE.Mesh(
+      new THREE.BoxGeometry(w, H, WALL_THICKNESS),
+      wallMat
+    );
     mesh.position.set(x, H / 2, z);
     mesh.rotation.y = rotY;
     scene.add(mesh);
+    // Register collision box
+    wallColliders.push(createWallCollider(x, z, w, rotY));
+  }
+
+  interface WallCollider {
+    minX: number; maxX: number;
+    minZ: number; maxZ: number;
+  }
+
+  const wallColliders: WallCollider[] = [];
+
+  function createWallCollider(x: number, z: number, length: number, rotY: number): WallCollider {
+    const halfLen = length / 2;
+    const halfThick = WALL_THICKNESS / 2;
+    const cos = Math.cos(rotY);
+    const sin = Math.sin(rotY);
+    // Compute the 4 corners of the wall box, then find AABB
+    const corners = [
+      { dx: -halfLen, dz: -halfThick },
+      { dx: halfLen, dz: -halfThick },
+      { dx: -halfLen, dz: halfThick },
+      { dx: halfLen, dz: halfThick },
+    ];
+    let minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity;
+    for (const c of corners) {
+      const wx = x + c.dx * cos - c.dz * sin;
+      const wz = z + c.dx * sin + c.dz * cos;
+      if (wx < minX) minX = wx;
+      if (wx > maxX) maxX = wx;
+      if (wz < minZ) minZ = wz;
+      if (wz > maxZ) maxZ = wz;
+    }
+    return { minX, maxX, minZ, maxZ };
+  }
+
+  const PLAYER_RADIUS = 0.3;
+
+  function checkWallCollision(px: number, pz: number): boolean {
+    for (const wall of wallColliders) {
+      // Find closest point on AABB to player
+      const closestX = Math.max(wall.minX, Math.min(px, wall.maxX));
+      const closestZ = Math.max(wall.minZ, Math.min(pz, wall.maxZ));
+      // Check distance
+      const dx = px - closestX;
+      const dz = pz - closestZ;
+      if (dx * dx + dz * dz < PLAYER_RADIUS * PLAYER_RADIUS) {
+        return true;
+      }
+    }
+    return false;
   }
 
   /*
@@ -278,36 +333,6 @@ import BaseLayout from "../layouts/BaseLayout.astro";
   addWall(rcX, rcZ - rcD/2, rcW, 0);                 // North
   addWall(rcX, rcZ + rcD/2, rcW, Math.PI);           // South
   addWall(rcX + rcW/2, rcZ, rcD, -Math.PI/2);        // East
-
-  // =====================
-  // COLLISION - Define walkable areas as rectangles
-  // =====================
-  interface WalkableArea {
-    minX: number; maxX: number;
-    minZ: number; maxZ: number;
-  }
-
-  const walkableAreas: WalkableArea[] = [
-    // Main Hall (with buffer from walls)
-    { minX: -5.5, maxX: 5.5, minZ: 0.5, maxZ: 11.5 },
-    // Corridor (extended to connect all rooms)
-    { minX: -1.5, maxX: 1.5, minZ: -15.5, maxZ: 0.5 },
-    // Room A (with doorway connection)
-    { minX: -3.5, maxX: 3.5, minZ: -23.5, maxZ: -15.5 },
-    // Room B (with doorway connection to corridor)
-    { minX: -11.5, maxX: 1.5, minZ: -11.5, maxZ: -4.5 },
-    // Room C (with doorway connection to corridor)
-    { minX: -1.5, maxX: 11.5, minZ: -11.5, maxZ: -4.5 },
-  ];
-
-  function isInWalkableArea(x: number, z: number): boolean {
-    for (const area of walkableAreas) {
-      if (x >= area.minX && x <= area.maxX && z >= area.minZ && z <= area.maxZ) {
-        return true;
-      }
-    }
-    return false;
-  }
 
   // =====================
   // PAINTINGS
@@ -420,6 +445,18 @@ import BaseLayout from "../layouts/BaseLayout.astro";
   // Controls
   const controls = new PointerLockControls(camera, document.body);
 
+  const MOUSE_SENSITIVITY = 0.2;
+  const euler = new THREE.Euler(0, 0, 0, 'YXZ');
+
+  document.addEventListener('mousemove', (e) => {
+    if (!controls.isLocked) return;
+    euler.setFromQuaternion(camera.quaternion);
+    euler.y -= e.movementX * MOUSE_SENSITIVITY * 0.002;
+    euler.x -= e.movementY * MOUSE_SENSITIVITY * 0.002;
+    euler.x = Math.max(-Math.PI / 2, Math.min(Math.PI / 2, euler.x));
+    camera.quaternion.setFromEuler(euler);
+  });
+
   overlay.addEventListener('click', () => controls.lock());
   controls.addEventListener('lock', () => {
     overlay.classList.add('hidden');
@@ -454,7 +491,7 @@ import BaseLayout from "../layouts/BaseLayout.astro";
   // Animation
   const velocity = new THREE.Vector3();
   const direction = new THREE.Vector3();
-  const speed = 4;
+  const speed = 1;
   let rafId: number;
   let prevTime = performance.now();
 
@@ -475,28 +512,37 @@ import BaseLayout from "../layouts/BaseLayout.astro";
       if (keys.forward || keys.backward) velocity.z -= direction.z * speed * delta;
       if (keys.left || keys.right) velocity.x -= direction.x * speed * delta;
 
-      // Store old position
+      // Collision detection with sliding
       const oldX = camera.position.x;
       const oldZ = camera.position.z;
 
-      // Try to move
-      controls.moveRight(-velocity.x);
-      controls.moveForward(-velocity.z);
+      // Convert camera-local velocity to world space
+      const forward = new THREE.Vector3();
+      camera.getWorldDirection(forward);
+      forward.y = 0;
+      forward.normalize();
+      const right = new THREE.Vector3();
+      right.crossVectors(forward, new THREE.Vector3(0, 1, 0)).normalize();
 
-      // Check if new position is valid
-      if (!isInWalkableArea(camera.position.x, camera.position.z)) {
-        // Try moving only X
-        camera.position.z = oldZ;
-        if (!isInWalkableArea(camera.position.x, camera.position.z)) {
-          // Try moving only Z
-          camera.position.x = oldX;
-          camera.position.z = oldZ;
-          controls.moveForward(-velocity.z);
-          if (!isInWalkableArea(camera.position.x, camera.position.z)) {
-            // Can't move at all, restore position
-            camera.position.x = oldX;
-            camera.position.z = oldZ;
-          }
+      const worldMove = new THREE.Vector3();
+      worldMove.addScaledVector(right, -velocity.x);
+      worldMove.addScaledVector(forward, -velocity.z);
+
+      // Try full movement
+      const newX = oldX + worldMove.x;
+      const newZ = oldZ + worldMove.z;
+
+      if (!checkWallCollision(newX, newZ)) {
+        camera.position.x = newX;
+        camera.position.z = newZ;
+      } else {
+        // Try X only (slide along wall)
+        if (!checkWallCollision(newX, oldZ)) {
+          camera.position.x = newX;
+        }
+        // Try Z only
+        if (!checkWallCollision(camera.position.x, newZ)) {
+          camera.position.z = newZ;
         }
       }
 
