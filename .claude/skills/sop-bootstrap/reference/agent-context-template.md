@@ -44,3 +44,5 @@ Plan > Verify inputs > Execute with progress tracking > Explain changes > Docume
 - No hardcoded style values. Use design tokens (CSS variables).
 - Load `/sop-bootstrap` for kickoff. Load `/i-frontend-design` for UI work.
 - Look up docs before implementing (Context7 or official docs).
+
+## Style Systems
