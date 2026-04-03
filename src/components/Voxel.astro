@@ -35,8 +35,9 @@
 <script>
   import { Heerich } from 'heerich';
 
+  function init() {
   const container = document.getElementById('voxel-scene');
-  if (!container) throw new Error('voxel-scene container not found');
+  if (!container) return;
 
   const prefersReducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
@@ -111,14 +112,24 @@
   render();
 
   if (!prefersReducedMotion) {
+    let rafId: number;
     const animate = (now: number) => {
       const angle = 320 + Math.sin(now * 0.00025) * 10;
       const distance = 21 + Math.cos(now * 0.00018) * 1.4;
       h.setCamera({ type: 'oblique', angle, distance });
       render();
-      requestAnimationFrame(animate);
+      rafId = requestAnimationFrame(animate);
     };
 
-    requestAnimationFrame(animate);
+    rafId = requestAnimationFrame(animate);
+
+    document.addEventListener(
+      'astro:before-swap',
+      () => cancelAnimationFrame(rafId),
+      { once: true },
+    );
   }
+  }
+
+  document.addEventListener('astro:page-load', init);
 </script>

@@ -19,6 +19,8 @@ const work = defineCollection({
     date: z.date(),
     tags: z.array(z.string()).default([]),
     url: z.string().url().optional(),
+    image: z.string().optional(),
+    effort: z.number().min(1).max(3).default(2),
   }),
 });
 

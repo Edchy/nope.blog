@@ -11,12 +11,14 @@ import Nav from "./Nav.astro";
 
 <style>
   header {
-    position: fixed;
-    inset: 0 0 auto;
-    border-bottom: 1px solid var(--color-border);
-    background: rgba(255, 255, 255, 0.92);
-    backdrop-filter: blur(12px);
+    position: sticky;
+    top: 0;
+    /*backdrop-filter: blur(12px);*/
     z-index: 1000;
+    transition: transform 0.3s ease;
+  }
+  header.hidden {
+    transform: translateY(-100%);
   }
   .header-inner {
     max-width: var(--max-width-content);
@@ -28,6 +30,7 @@ import Nav from "./Nav.astro";
     gap: var(--space-4);
   }
   .site-title {
+    font-family: var(--font-family-base);
     font-weight: var(--font-weight-semibold);
     color: var(--color-text-primary);
     letter-spacing: var(--letter-spacing-tight);
@@ -38,3 +41,18 @@ import Nav from "./Nav.astro";
     opacity: 0.8;
   }
 </style>
+
+<script>
+  const header = document.querySelector("header");
+  let lastY = window.scrollY;
+
+  window.addEventListener(
+    "scroll",
+    () => {
+      const y = window.scrollY;
+      header?.classList.toggle("hidden", y > lastY && y > 80);
+      lastY = y;
+    },
+    { passive: true },
+  );
+</script>

@@ -1,5 +1,67 @@
 ---
 import BaseLayout from "../layouts/BaseLayout.astro";
+import { getCollection } from "astro:content";
+
+const workItems = (await getCollection("work")).map((item) => ({
+  title: item.data.title,
+  description: item.data.description ?? "",
+  image: item.data.image ?? "",
+  effort: item.data.effort ?? 2,
+  tags: item.data.tags ?? [],
+}));
+
+const effortSizes = {
+  1: { width: 0.8, height: 0.6 },
+  2: { width: 1.8, height: 1.3 },
+  3: { width: 3.2, height: 2.2 },
+};
+
+const wallSlots = [
+  // Main Hall (3 walls)
+  { x: 0, z: 11.9, rotY: Math.PI, wallLen: 12, room: "main-hall" },
+  { x: -5.9, z: 6, rotY: Math.PI / 2, wallLen: 12, room: "main-hall" },
+  { x: 5.9, z: 6, rotY: -Math.PI / 2, wallLen: 12, room: "main-hall" },
+  // Room A (3 walls)
+  { x: 0, z: -23.9, rotY: 0, wallLen: 8, room: "room-a" },
+  { x: -3.9, z: -20, rotY: Math.PI / 2, wallLen: 8, room: "room-a" },
+  { x: 3.9, z: -20, rotY: -Math.PI / 2, wallLen: 8, room: "room-a" },
+  // Room B (3 walls)
+  { x: -7, z: -11.9, rotY: Math.PI, wallLen: 10, room: "room-b" },
+  { x: -7, z: -5, rotY: Math.PI, wallLen: 10, room: "room-b" },
+  { x: -11.9, z: -8, rotY: Math.PI / 2, wallLen: 8, room: "room-b" },
+  // Room C (3 walls)
+  { x: 7, z: -11.9, rotY: Math.PI, wallLen: 10, room: "room-c" },
+  { x: 7, z: -5, rotY: Math.PI, wallLen: 10, room: "room-c" },
+  { x: 11.9, z: -8, rotY: -Math.PI / 2, wallLen: 8, room: "room-c" },
+];
+
+const roomsByOrder = ["main-hall", "room-a", "room-b", "room-c"] as const;
+const roomSlotsMap: Record<string, typeof wallSlots> = {};
+for (const slot of wallSlots) {
+  if (!roomSlotsMap[slot.room]) roomSlotsMap[slot.room] = [];
+  roomSlotsMap[slot.room].push(slot);
+}
+
+const paintingData = workItems.map((item, i) => {
+  const size = effortSizes[item.effort as keyof typeof effortSizes] ?? effortSizes[2];
+  const roomName = roomsByOrder[i % roomsByOrder.length];
+  const roomSlots = roomSlotsMap[roomName];
+  const slot = roomSlots[Math.floor(i / roomsByOrder.length) % roomSlots.length];
+  return {
+    title: item.title,
+    description: item.description,
+    image: item.image,
+    effort: item.effort,
+    tags: item.tags,
+    width: size.width,
+    height: size.height,
+    x: slot.x,
+    z: slot.z,
+    rotY: slot.rotY,
+  };
+});
+
+const paintingDataJson = JSON.stringify(paintingData);
 ---
 
 <BaseLayout title="Gallery">
@@ -12,6 +74,7 @@ import BaseLayout from "../layouts/BaseLayout.astro";
       <span class="hint">WASD to move · Mouse to look</span>
     </div>
   </div>
+  <script type="application/json" id="gallery-data" set:html={paintingDataJson} />
 </BaseLayout>
 
 <style is:global>
@@ -127,9 +190,12 @@ import BaseLayout from "../layouts/BaseLayout.astro";
   import * as THREE from 'three';
   import { PointerLockControls } from 'three/addons/controls/PointerLockControls.js';
 
+  function init() {
+  const paintingData = JSON.parse(document.getElementById('gallery-data')?.textContent || '[]');
+
   const canvas = document.getElementById('gallery-canvas') as HTMLCanvasElement;
   const overlay = document.getElementById('gallery-overlay') as HTMLElement;
-  if (!canvas || !overlay) throw new Error('Required elements not found');
+  if (!canvas || !overlay) return;
 
   // Scene
   const scene = new THREE.Scene();
@@ -156,13 +222,13 @@ import BaseLayout from "../layouts/BaseLayout.astro";
   // Lighting
   const ambientLight = new THREE.AmbientLight(0xffffff, 0.9);
   scene.add(ambientLight);
-  
+
   const dirLight = new THREE.DirectionalLight(0xffffff, 0.3);
   dirLight.position.set(5, 10, 5);
   scene.add(dirLight);
 
   // Room height
-  const H = 4;
+  const H = 7;
 
   // Materials
   const floorMat = new THREE.MeshBasicMaterial({ color: 0xd5d5d5, side: THREE.DoubleSide });
@@ -194,7 +260,6 @@ import BaseLayout from "../layouts/BaseLayout.astro";
     mesh.position.set(x, H / 2, z);
     mesh.rotation.y = rotY;
     scene.add(mesh);
-    // Register collision box
     wallColliders.push(createWallCollider(x, z, w, rotY));
   }
 
@@ -210,7 +275,6 @@ import BaseLayout from "../layouts/BaseLayout.astro";
     const halfThick = WALL_THICKNESS / 2;
     const cos = Math.cos(rotY);
     const sin = Math.sin(rotY);
-    // Compute the 4 corners of the wall box, then find AABB
     const corners = [
       { dx: -halfLen, dz: -halfThick },
       { dx: halfLen, dz: -halfThick },
@@ -233,10 +297,8 @@ import BaseLayout from "../layouts/BaseLayout.astro";
 
   function checkWallCollision(px: number, pz: number): boolean {
     for (const wall of wallColliders) {
-      // Find closest point on AABB to player
       const closestX = Math.max(wall.minX, Math.min(px, wall.maxX));
       const closestZ = Math.max(wall.minZ, Math.min(pz, wall.maxZ));
-      // Check distance
       const dx = px - closestX;
       const dz = pz - closestZ;
       if (dx * dx + dz * dz < PLAYER_RADIUS * PLAYER_RADIUS) {
@@ -246,96 +308,78 @@ import BaseLayout from "../layouts/BaseLayout.astro";
     return false;
   }
 
-  /*
-    LAYOUT (top-down view):
-    
-              [Room A]
-                 |
-    [Room B] - [Corridor] - [Room C]
-                 |
-            [Main Hall]
-    
-    Player starts in Main Hall.
-  */
-
   // =====================
   // MAIN HALL (12 x 12)
   // =====================
   const mhW = 12, mhD = 12;
   const mhX = 0, mhZ = 6;
-  
+
   addFloor(mhX, mhZ, mhW, mhD);
   addCeiling(mhX, mhZ, mhW, mhD);
-  
-  // Main Hall walls
-  addWall(mhX, mhZ + mhD/2, mhW, Math.PI);           // South
-  addWall(mhX - mhW/2, mhZ, mhD, Math.PI/2);         // West
-  addWall(mhX + mhW/2, mhZ, mhD, -Math.PI/2);        // East
-  // North wall with opening (4 wide) for corridor
-  addWall(mhX - 4, mhZ - mhD/2, 4, 0);               // North-left
-  addWall(mhX + 4, mhZ - mhD/2, 4, 0);               // North-right
+
+  addWall(mhX, mhZ + mhD/2, mhW, Math.PI);
+  addWall(mhX - mhW/2, mhZ, mhD, Math.PI/2);
+  addWall(mhX + mhW/2, mhZ, mhD, -Math.PI/2);
+  addWall(mhX - 4, mhZ - mhD/2, 4, 0);
+  addWall(mhX + 4, mhZ - mhD/2, 4, 0);
 
   // =====================
   // CORRIDOR (4 x 16)
   // =====================
   const coW = 4, coD = 16;
   const coX = 0, coZ = -8;
-  
+
   addFloor(coX, coZ, coW, coD);
   addCeiling(coX, coZ, coW, coD);
-  
-  // Corridor walls (with openings for side rooms)
-  // West wall - opening at z=-8 (4 wide)
-  addWall(coX - coW/2, coZ + 6, 4, Math.PI/2);       // South section
-  addWall(coX - coW/2, coZ - 6, 4, Math.PI/2);       // North section
-  // East wall - opening at z=-8 (4 wide)
-  addWall(coX + coW/2, coZ + 6, 4, -Math.PI/2);      // South section
-  addWall(coX + coW/2, coZ - 6, 4, -Math.PI/2);      // North section
+
+  addWall(coX - coW/2, coZ + 6, 4, Math.PI/2);
+  addWall(coX - coW/2, coZ - 6, 4, Math.PI/2);
+  addWall(coX + coW/2, coZ + 6, 4, -Math.PI/2);
+  addWall(coX + coW/2, coZ - 6, 4, -Math.PI/2);
 
   // =====================
   // ROOM A (8 x 8) - North end
   // =====================
   const raW = 8, raD = 8;
   const raX = 0, raZ = -20;
-  
+
   addFloor(raX, raZ, raW, raD);
   addCeiling(raX, raZ, raW, raD);
-  
-  addWall(raX, raZ - raD/2, raW, 0);                 // North
-  addWall(raX - raW/2, raZ, raD, Math.PI/2);         // West
-  addWall(raX + raW/2, raZ, raD, -Math.PI/2);        // East
-  // South wall with opening
-  addWall(raX - 3, raZ + raD/2, 2, Math.PI);         // South-left
-  addWall(raX + 3, raZ + raD/2, 2, Math.PI);         // South-right
+
+  addWall(raX, raZ - raD/2, raW, 0);
+  addWall(raX - raW/2, raZ, raD, Math.PI/2);
+  addWall(raX + raW/2, raZ, raD, -Math.PI/2);
+  addWall(raX - 3, raZ + raD/2, 2, Math.PI);
+  addWall(raX + 3, raZ + raD/2, 2, Math.PI);
 
   // =====================
   // ROOM B (10 x 8) - West
   // =====================
   const rbW = 10, rbD = 8;
   const rbX = -7, rbZ = -8;
-  
+
   addFloor(rbX, rbZ, rbW, rbD);
   addCeiling(rbX, rbZ, rbW, rbD);
-  
-  addWall(rbX, rbZ - rbD/2, rbW, 0);                 // North
-  addWall(rbX, rbZ + rbD/2, rbW, Math.PI);           // South
-  addWall(rbX - rbW/2, rbZ, rbD, Math.PI/2);         // West
+
+  addWall(rbX, rbZ - rbD/2, rbW, 0);
+  addWall(rbX, rbZ + rbD/2, rbW, Math.PI);
+  addWall(rbX - rbW/2, rbZ, rbD, Math.PI/2);
 
   // =====================
   // ROOM C (10 x 8) - East
   // =====================
   const rcW = 10, rcD = 8;
   const rcX = 7, rcZ = -8;
-  
+
   addFloor(rcX, rcZ, rcW, rcD);
   addCeiling(rcX, rcZ, rcW, rcD);
-  
-  addWall(rcX, rcZ - rcD/2, rcW, 0);                 // North
-  addWall(rcX, rcZ + rcD/2, rcW, Math.PI);           // South
-  addWall(rcX + rcW/2, rcZ, rcD, -Math.PI/2);        // East
+
+  addWall(rcX, rcZ - rcD/2, rcW, 0);
+  addWall(rcX, rcZ + rcD/2, rcW, Math.PI);
+  addWall(rcX + rcW/2, rcZ, rcD, -Math.PI/2);
 
   // =====================
-  // PAINTINGS
+  // PAINTINGS FROM WORK COLLECTION
   // =====================
   interface Painting {
     position: THREE.Vector3;
@@ -350,7 +394,8 @@ import BaseLayout from "../layouts/BaseLayout.astro";
     x: number, y: number, z: number,
     rotY: number,
     width: number, height: number,
-    title: string, desc: string, color: string
+    title: string, desc: string,
+    imageSrc: string, tags: string[]
   ) {
     const group = new THREE.Group();
 
@@ -382,49 +427,74 @@ import BaseLayout from "../layouts/BaseLayout.astro";
     );
     frameRight.position.x = width / 2 + frameThickness / 2;
 
-    const colorHex = parseInt(color.replace('#', ''), 16);
-    const canvasMat = new THREE.MeshBasicMaterial({ color: colorHex });
-    const canvasMesh = new THREE.Mesh(
-      new THREE.PlaneGeometry(width, height),
-      canvasMat
-    );
-    canvasMesh.position.z = 0.02;
+    const accentColor = tagToColor(tags);
 
-    group.add(frameTop, frameBottom, frameLeft, frameRight, canvasMesh);
+    if (imageSrc) {
+      const texture = new THREE.TextureLoader().load(imageSrc);
+      texture.colorSpace = THREE.SRGBColorSpace;
+      const canvasMat = new THREE.MeshBasicMaterial({ map: texture, side: THREE.DoubleSide });
+      const canvasMesh = new THREE.Mesh(
+        new THREE.PlaneGeometry(width, height),
+        canvasMat
+      );
+      canvasMesh.position.z = 0.02;
+      group.add(frameTop, frameBottom, frameLeft, frameRight, canvasMesh);
+    } else {
+      const canvasMat = new THREE.MeshBasicMaterial({ color: accentColor });
+      const canvasMesh = new THREE.Mesh(
+        new THREE.PlaneGeometry(width, height),
+        canvasMat
+      );
+      canvasMesh.position.z = 0.02;
+      group.add(frameTop, frameBottom, frameLeft, frameRight, canvasMesh);
+    }
+
     group.position.set(x, y, z);
     group.rotation.y = rotY;
     scene.add(group);
 
-    paintings.push({ position: new THREE.Vector3(x, y, z), title, desc, accent: color });
+    paintings.push({ position: new THREE.Vector3(x, y, z), title, desc, accent: accentColor });
   }
 
-  // Main Hall paintings
-  createPainting(-3, 2, 11.9, Math.PI, 2, 1.4, 
-    'Project Alpha', 'A web app for task management with real-time collaboration.', '#e63946');
-  createPainting(3, 2, 11.9, Math.PI, 2, 1.4, 
-    'Brand Identity', 'Complete visual identity system for a tech startup.', '#457b9d');
-  createPainting(-5.9, 2, 6, Math.PI/2, 1.8, 1.3, 
-    'Mobile App', 'Cross-platform fitness tracking application.', '#2a9d8f');
-  createPainting(5.9, 2, 6, -Math.PI/2, 1.8, 1.3, 
-    'E-commerce', 'Full-featured online store platform.', '#e9c46a');
+  function tagToColor(tags: string[]): string {
+    const palette = [
+      '#e63946', '#457b9d', '#2a9d8f', '#e9c46a',
+      '#9b5de5', '#00b4d8', '#06d6a0', '#f4a261',
+      '#ef476f', '#118ab2', '#073b4c', '#f78c6b',
+    ];
+    if (tags.length === 0) return palette[0];
+    let hash = 0;
+    for (const tag of tags) {
+      for (let i = 0; i < tag.length; i++) {
+        hash = tag.charCodeAt(i) + ((hash << 5) - hash);
+      }
+    }
+    return palette[Math.abs(hash) % palette.length];
+  }
 
-  // Room A paintings
-  createPainting(0, 2, -23.9, 0, 2.2, 1.5, 
-    'Dashboard', 'Analytics dashboard with data visualization.', '#9b5de5');
+  // Create paintings from work collection data
+  const data = paintingData as Array<{
+    title: string;
+    description: string;
+    image: string;
+    effort: number;
+    tags: string[];
+    width: number;
+    height: number;
+    x: number;
+    z: number;
+    rotY: number;
+  }>;
 
-  // Room B paintings
-  createPainting(-11.9, 2, -8, Math.PI/2, 2, 1.4, 
-    'API Documentation', 'Developer portal with interactive examples.', '#00b4d8');
-  createPainting(-7, 2, -11.9, 0, 1.8, 1.3, 
-    'Design System', 'Comprehensive component library.', '#06d6a0');
-
-  // Room C paintings
-  createPainting(11.9, 2, -8, -Math.PI/2, 2, 1.4, 
-    'Landing Page', 'High-converting landing page design.', '#f4a261');
-  createPainting(7, 2, -11.9, 0, 1.8, 1.3, 
-    'Marketing Site', 'Full marketing website with CMS.', '#ef476f');
-
-
+  data.forEach((item) => {
+    createPainting(
+      item.x, 2, item.z,
+      item.rotY,
+      item.width, item.height,
+      item.title, item.description,
+      item.image, item.tags
+    );
+  });
 
   // Label system
   const labelsContainer = document.getElementById('painting-labels')!;
@@ -512,11 +582,9 @@ import BaseLayout from "../layouts/BaseLayout.astro";
       if (keys.forward || keys.backward) velocity.z -= direction.z * speed * delta;
       if (keys.left || keys.right) velocity.x -= direction.x * speed * delta;
 
-      // Collision detection with sliding
       const oldX = camera.position.x;
       const oldZ = camera.position.z;
 
-      // Convert camera-local velocity to world space
       const forward = new THREE.Vector3();
       camera.getWorldDirection(forward);
       forward.y = 0;
@@ -528,7 +596,6 @@ import BaseLayout from "../layouts/BaseLayout.astro";
       worldMove.addScaledVector(right, -velocity.x);
       worldMove.addScaledVector(forward, -velocity.z);
 
-      // Try full movement
       const newX = oldX + worldMove.x;
       const newZ = oldZ + worldMove.z;
 
@@ -536,21 +603,17 @@ import BaseLayout from "../layouts/BaseLayout.astro";
         camera.position.x = newX;
         camera.position.z = newZ;
       } else {
-        // Try X only (slide along wall)
         if (!checkWallCollision(newX, oldZ)) {
           camera.position.x = newX;
         }
-        // Try Z only
         if (!checkWallCollision(camera.position.x, newZ)) {
           camera.position.z = newZ;
         }
       }
 
-      // Keep camera at eye level
       camera.position.y = 1.7;
     }
 
-    // Update labels
     const vw = window.innerWidth;
     const vh = window.innerHeight;
     const showDist = 5;
@@ -559,9 +622,9 @@ import BaseLayout from "../layouts/BaseLayout.astro";
       const dist = camera.position.distanceTo(pos);
       if (dist < showDist) {
         const screenPos = pos.clone().project(camera);
-        if (screenPos.z > 1) { 
-          el.classList.remove('visible'); 
-          return; 
+        if (screenPos.z > 1) {
+          el.classList.remove('visible');
+          return;
         }
         el.style.left = `${(screenPos.x * 0.5 + 0.5) * vw}px`;
         el.style.top = `${(-screenPos.y * 0.5 + 0.5) * vh}px`;
@@ -581,4 +644,7 @@ import BaseLayout from "../layouts/BaseLayout.astro";
     controls.dispose();
     renderer.dispose();
   }, { once: true });
+  }
+
+  document.addEventListener('astro:page-load', init);
 </script>

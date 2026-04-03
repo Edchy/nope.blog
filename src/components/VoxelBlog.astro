@@ -52,6 +52,7 @@
 <script>
   import { Heerich } from "heerich";
 
+  function init() {
   document.querySelectorAll<HTMLElement>(".voxel-blog").forEach((section) => {
     const stage = section.querySelector<HTMLElement>(".voxel-blog__stage");
     const wordmark = section.querySelector<HTMLElement>(
@@ -173,4 +174,7 @@
       );
     }
   });
+  }
+
+  document.addEventListener("astro:page-load", init);
 </script>

@@ -39,6 +39,7 @@ const { word = "NOPE" } = Astro.props;
 <script>
   import { Heerich } from "heerich";
 
+  function init() {
   document.querySelectorAll<HTMLElement>(".hero-voxel").forEach((section) => {
     const stage = section.querySelector<HTMLElement>(".hero-voxel__stage");
     if (!stage) return;
@@ -137,4 +138,7 @@ const { word = "NOPE" } = Astro.props;
       );
     }
   });
+  }
+
+  document.addEventListener("astro:page-load", init);
 </script>

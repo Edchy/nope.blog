@@ -12,7 +12,7 @@ const { title, week, date } = Astro.props;
 ---
 
 <BaseLayout title={title}>
-  <Section fullHeight centered>
+  <Section centered>
     <header>
       <p class="meta">
         {week && `Week ${week}`}{week && date && ' · '}{date}
