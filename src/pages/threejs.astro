@@ -56,20 +56,20 @@ const wallSlots = [
   wallSlot(-5.9, 6, Math.PI / 2, 12, "main-hall"),
   wallSlot(5.9, 6, -Math.PI / 2, 12, "main-hall"),
   // Room A (3 walls)
-  wallSlot(-3.9, -20, Math.PI / 2, 8, "room-a"),
-  wallSlot(3.9, -20, -Math.PI / 2, 8, "room-a"),
+  wallSlot(-4.9, -21, Math.PI / 2, 10, "room-a"),
+  wallSlot(4.9, -21, -Math.PI / 2, 10, "room-a"),
   // Room B (3 walls)
-  wallSlot(-7, -11.9, Math.PI, 10, "room-b", "negative"),
-  wallSlot(-7, -4.1, 0, 10, "room-b", "negative"),
-  wallSlot(-11.9, -8, Math.PI / 2, 8, "room-b"),
+  wallSlot(-8, -12.9, Math.PI, 12, "room-b", "negative"),
+  wallSlot(-8, -3.1, 0, 12, "room-b", "negative"),
+  wallSlot(-13.9, -8, Math.PI / 2, 10, "room-b"),
   // Room C (3 walls)
-  wallSlot(7, -11.9, Math.PI, 10, "room-c", "negative"),
-  wallSlot(7, -4.1, 0, 10, "room-c", "negative"),
-  wallSlot(11.9, -8, -Math.PI / 2, 8, "room-c"),
+  wallSlot(8, -12.9, Math.PI, 12, "room-c", "negative"),
+  wallSlot(8, -3.1, 0, 12, "room-c", "negative"),
+  wallSlot(13.9, -8, -Math.PI / 2, 10, "room-c"),
   // Room D (3 walls)
-  wallSlot(0, -31.9, 0, 8, "room-d"),
-  wallSlot(-3.9, -28, Math.PI / 2, 8, "room-d"),
-  wallSlot(3.9, -28, -Math.PI / 2, 8, "room-d"),
+  wallSlot(0, -35.9, 0, 10, "room-d"),
+  wallSlot(-4.9, -31, Math.PI / 2, 10, "room-d"),
+  wallSlot(4.9, -31, -Math.PI / 2, 10, "room-d"),
 ];
 
 const roomsByOrder = ["main-hall", "room-a", "room-b", "room-c", "room-d"] as const;
@@ -216,55 +216,64 @@ const displayDataJson = JSON.stringify(displayData);
     position: absolute;
     left: 0;
     top: 0;
-    width: 240px;
-    padding: 16px 20px;
-    background: rgba(24, 26, 29, 0.9);
-    border: 1px solid rgba(255, 255, 255, 0.14);
-    box-shadow: 0 20px 48px rgba(0, 0, 0, 0.24);
-    backdrop-filter: blur(8px);
-    color: #f5f1ea;
-    font-size: 0.85rem;
-    line-height: 1.5;
-    transform: translate(-50%, 16px) scale(0.95);
+    width: min(460px, calc(100vw - 32px));
+    padding: 26px 28px 28px;
+    background:
+      linear-gradient(180deg, rgba(255, 255, 255, 0.22), rgba(255, 255, 255, 0.08)),
+      linear-gradient(180deg, rgba(33, 38, 48, 0.7), rgba(18, 22, 30, 0.58));
+    border: 1px solid rgba(255, 255, 255, 0.2);
+    box-shadow:
+      0 24px 64px rgba(0, 0, 0, 0.28),
+      inset 0 1px 0 rgba(255, 255, 255, 0.26),
+      inset 0 -1px 0 rgba(255, 255, 255, 0.05);
+    backdrop-filter: blur(18px) saturate(145%);
+    -webkit-backdrop-filter: blur(18px) saturate(145%);
+    color: #f6f7fb;
+    font-size: 1.04rem;
+    line-height: 1.55;
+    border-radius: 28px;
+    transform: translate(calc(-100% + 18px), calc(-100% + 18px)) scale(0.94);
     opacity: 0;
-    transition: opacity 0.3s ease, transform 0.3s ease;
+    transition: opacity 0.36s ease, transform 0.36s ease;
     pointer-events: none;
   }
 
   .display-label.visible {
     opacity: 1;
-    transform: translate(-50%, 16px) scale(1);
+    transform: translate(-100%, -100%) scale(1);
   }
 
   .display-label-accent {
     display: block;
-    width: 24px;
-    height: 3px;
-    border-radius: 1px;
-    margin-bottom: 10px;
+    width: 52px;
+    height: 5px;
+    border-radius: 999px;
+    margin-bottom: 14px;
+    box-shadow: 0 0 24px rgba(255, 255, 255, 0.22);
   }
 
   .display-label-title {
-    font-size: 0.95rem;
-    font-weight: 600;
+    font-size: 1.36rem;
+    font-weight: 650;
     display: block;
-    margin-bottom: 4px;
-    color: #f8f4ec;
+    margin-bottom: 8px;
+    color: #fbfcff;
+    letter-spacing: -0.02em;
   }
 
   .display-label-meta {
-    color: rgba(248, 244, 236, 0.54);
-    font-size: 0.68rem;
-    letter-spacing: 0.08em;
+    color: rgba(246, 247, 251, 0.58);
+    font-size: 0.78rem;
+    letter-spacing: 0.12em;
     text-transform: uppercase;
     display: block;
-    margin-bottom: 6px;
+    margin-bottom: 8px;
   }
 
   .display-label-desc {
-    color: rgba(248, 244, 236, 0.72);
-    font-size: 0.8rem;
-    line-height: 1.5;
+    color: rgba(246, 247, 251, 0.8);
+    font-size: 1rem;
+    line-height: 1.6;
     display: block;
   }
 
@@ -869,26 +878,26 @@ const displayDataJson = JSON.stringify(displayData);
   addWall(coX + coW/2, coZ - 6, 4, -Math.PI/2);
 
   // =====================
-  // ROOM A (8 x 8) - North end
+  // ROOM A (10 x 10) - North end
   // =====================
-  const raW = 8, raD = 8;
-  const raX = 0, raZ = -20;
+  const raW = 10, raD = 10;
+  const raX = 0, raZ = -21;
 
   addFloor(raX, raZ, raW, raD);
   addCeiling(raX, raZ, raW, raD);
 
-  addWall(raX - 3, raZ - raD/2, 2, 0);
-  addWall(raX + 3, raZ - raD/2, 2, 0);
+  addWall(raX - 4, raZ - raD/2, 2, 0);
+  addWall(raX + 4, raZ - raD/2, 2, 0);
   addWall(raX - raW/2, raZ, raD, Math.PI/2);
   addWall(raX + raW/2, raZ, raD, -Math.PI/2);
-  addWall(raX - 3, raZ + raD/2, 2, Math.PI);
-  addWall(raX + 3, raZ + raD/2, 2, Math.PI);
+  addWall(raX - 4, raZ + raD/2, 2, Math.PI);
+  addWall(raX + 4, raZ + raD/2, 2, Math.PI);
 
   // =====================
-  // ROOM D (8 x 8) - Beyond Room A
+  // ROOM D (10 x 10) - Beyond Room A
   // =====================
-  const rdW = 8, rdD = 8;
-  const rdX = 0, rdZ = -28;
+  const rdW = 10, rdD = 10;
+  const rdX = 0, rdZ = -31;
 
   addFloor(rdX, rdZ, rdW, rdD);
   addCeiling(rdX, rdZ, rdW, rdD);
@@ -896,14 +905,14 @@ const displayDataJson = JSON.stringify(displayData);
   addWall(rdX, rdZ - rdD/2, rdW, 0);
   addWall(rdX - rdW/2, rdZ, rdD, Math.PI/2);
   addWall(rdX + rdW/2, rdZ, rdD, -Math.PI/2);
-  addWall(rdX - 3, rdZ + rdD/2, 2, Math.PI);
-  addWall(rdX + 3, rdZ + rdD/2, 2, Math.PI);
+  addWall(rdX - 4, rdZ + rdD/2, 2, Math.PI);
+  addWall(rdX + 4, rdZ + rdD/2, 2, Math.PI);
 
   // =====================
-  // ROOM B (10 x 8) - West
+  // ROOM B (12 x 10) - West
   // =====================
-  const rbW = 10, rbD = 8;
-  const rbX = -7, rbZ = -8;
+  const rbW = 12, rbD = 10;
+  const rbX = -8, rbZ = -8;
 
   addFloor(rbX, rbZ, rbW, rbD);
   addCeiling(rbX, rbZ, rbW, rbD);
@@ -913,10 +922,10 @@ const displayDataJson = JSON.stringify(displayData);
   addWall(rbX - rbW/2, rbZ, rbD, Math.PI/2);
 
   // =====================
-  // ROOM C (10 x 8) - East
+  // ROOM C (12 x 10) - East
   // =====================
-  const rcW = 10, rcD = 8;
-  const rcX = 7, rcZ = -8;
+  const rcW = 12, rcD = 10;
+  const rcX = 8, rcZ = -8;
 
   addFloor(rcX, rcZ, rcW, rcD);
   addCeiling(rcX, rcZ, rcW, rcD);
@@ -1650,21 +1659,28 @@ const displayDataJson = JSON.stringify(displayData);
     const showDist = 5;
     const activeMediaDist = 7;
 
+    let activeLabel: { el: HTMLDivElement; pos: THREE.Vector3; dist: number; screenPos: THREE.Vector3 } | null = null;
+
     labelEls.forEach(({ el, pos }) => {
+      el.classList.remove('visible');
       const dist = camera.position.distanceTo(pos);
-      if (dist < showDist) {
-        const screenPos = pos.clone().project(camera);
-        if (screenPos.z > 1) {
-          el.classList.remove('visible');
-          return;
-        }
-        el.style.left = `${(screenPos.x * 0.5 + 0.5) * vw}px`;
-        el.style.top = `${(-screenPos.y * 0.5 + 0.5) * vh}px`;
-        el.classList.add('visible');
-      } else {
-        el.classList.remove('visible');
+      if (dist >= showDist) return;
+
+      const screenPos = pos.clone().project(camera);
+      if (screenPos.z > 1) return;
+
+      if (!activeLabel || dist < activeLabel.dist) {
+        activeLabel = { el, pos, dist, screenPos };
       }
     });
+
+    if (activeLabel) {
+      const parallaxX = activeLabel.screenPos.x * 18;
+      const parallaxY = activeLabel.screenPos.y * 12;
+      activeLabel.el.style.left = `${vw - 28 + parallaxX}px`;
+      activeLabel.el.style.top = `${vh - 28 + parallaxY}px`;
+      activeLabel.el.classList.add('visible');
+    }
 
     animatedScreens.forEach((screen) => {
       const dist = camera.position.distanceTo(screen.pos);
