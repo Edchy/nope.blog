@@ -1,6 +1,6 @@
 ---
-title: "Zabcdcc"
-description: "Z"
+title: "Bubba!"
+description: "A modern visual identity for a tech startup."
 date: 2026-02-01
 effort: 3
 tags: ["design", "branding"]

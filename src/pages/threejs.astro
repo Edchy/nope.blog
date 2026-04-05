@@ -3,6 +3,7 @@ import BaseLayout from "../layouts/BaseLayout.astro";
 import { getCollection } from "astro:content";
 
 const workItems = (await getCollection("work")).map((item) => ({
+  id: item.id,
   title: item.data.title,
   description: item.data.description ?? "",
   image: item.data.image ?? "",
@@ -34,7 +35,6 @@ const wallSlots = [
   wallSlot(-5.9, 6, Math.PI / 2, 12, "main-hall"),
   wallSlot(5.9, 6, -Math.PI / 2, 12, "main-hall"),
   // Room A (3 walls)
-  wallSlot(0, -23.9, 0, 8, "room-a"),
   wallSlot(-3.9, -20, Math.PI / 2, 8, "room-a"),
   wallSlot(3.9, -20, -Math.PI / 2, 8, "room-a"),
   // Room B (3 walls)
@@ -45,20 +45,37 @@ const wallSlots = [
   wallSlot(7, -11.9, Math.PI, 10, "room-c", "negative"),
   wallSlot(7, -4.1, 0, 10, "room-c", "negative"),
   wallSlot(11.9, -8, -Math.PI / 2, 8, "room-c"),
+  // Room D (3 walls)
+  wallSlot(0, -31.9, 0, 8, "room-d"),
+  wallSlot(-3.9, -28, Math.PI / 2, 8, "room-d"),
+  wallSlot(3.9, -28, -Math.PI / 2, 8, "room-d"),
 ];
 
-const roomsByOrder = ["main-hall", "room-a", "room-b", "room-c"] as const;
+const roomsByOrder = ["main-hall", "room-a", "room-b", "room-c", "room-d"] as const;
 const roomSlotsMap: Record<string, typeof wallSlots> = {};
 for (const slot of wallSlots) {
   if (!roomSlotsMap[slot.room]) roomSlotsMap[slot.room] = [];
   roomSlotsMap[slot.room].push(slot);
 }
 
-const paintingData = workItems.map((item, i) => {
+const orderedSlots = roomsByOrder.flatMap((roomName) => roomSlotsMap[roomName]);
+const ecommerceReservedSlot = roomSlotsMap["room-d"][0];
+const availableSlots = orderedSlots.filter((slot) => slot !== ecommerceReservedSlot);
+
+const ecommerceItem = workItems.find((item) => item.id === "ecommerce-platform");
+const regularItems = workItems.filter((item) => item.id !== "ecommerce-platform");
+
+const assignedItems = ecommerceItem
+  ? [{ item: ecommerceItem, slot: ecommerceReservedSlot }]
+  : [];
+
+regularItems.forEach((item, index) => {
+  const slot = availableSlots[index % availableSlots.length];
+  assignedItems.push({ item, slot });
+});
+
+const paintingData = assignedItems.map(({ item, slot }) => {
   const size = effortSizes[item.effort as keyof typeof effortSizes] ?? effortSizes[2];
-  const roomName = roomsByOrder[i % roomsByOrder.length];
-  const roomSlots = roomSlotsMap[roomName];
-  const slot = roomSlots[Math.floor(i / roomsByOrder.length) % roomSlots.length];
   return {
     title: item.title,
     description: item.description,
@@ -359,11 +376,27 @@ const paintingDataJson = JSON.stringify(paintingData);
   addFloor(raX, raZ, raW, raD);
   addCeiling(raX, raZ, raW, raD);
 
-  addWall(raX, raZ - raD/2, raW, 0);
+  addWall(raX - 3, raZ - raD/2, 2, 0);
+  addWall(raX + 3, raZ - raD/2, 2, 0);
   addWall(raX - raW/2, raZ, raD, Math.PI/2);
   addWall(raX + raW/2, raZ, raD, -Math.PI/2);
   addWall(raX - 3, raZ + raD/2, 2, Math.PI);
   addWall(raX + 3, raZ + raD/2, 2, Math.PI);
+
+  // =====================
+  // ROOM D (8 x 8) - Beyond Room A
+  // =====================
+  const rdW = 8, rdD = 8;
+  const rdX = 0, rdZ = -28;
+
+  addFloor(rdX, rdZ, rdW, rdD);
+  addCeiling(rdX, rdZ, rdW, rdD);
+
+  addWall(rdX, rdZ - rdD/2, rdW, 0);
+  addWall(rdX - rdW/2, rdZ, rdD, Math.PI/2);
+  addWall(rdX + rdW/2, rdZ, rdD, -Math.PI/2);
+  addWall(rdX - 3, rdZ + rdD/2, 2, Math.PI);
+  addWall(rdX + 3, rdZ + rdD/2, 2, Math.PI);
 
   // =====================
   // ROOM B (10 x 8) - West

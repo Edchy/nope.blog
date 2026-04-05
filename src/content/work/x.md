@@ -1,6 +1,6 @@
 ---
-title: "X"
-description: "X"
+title: "Logo X"
+description: "Some description about the project, the client, the process, and the outcome."
 date: 2026-02-01
 effort: 1
 tags: ["design", "branding"]
