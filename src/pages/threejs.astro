@@ -29,6 +29,25 @@ function wallSlot(
   return { x, z, rotY, wallLen, room, facing };
 }
 
+function offsetAlongWall(
+  slot: ReturnType<typeof wallSlot>,
+  cycleIndex: number
+) {
+  if (cycleIndex === 0) return { x: slot.x, z: slot.z, scale: 1 };
+
+  const lanePattern = [-0.24, 0.24, -0.4, 0.4];
+  const lane = lanePattern[(cycleIndex - 1) % lanePattern.length] ?? 0;
+  const offset = slot.wallLen * lane;
+  const cos = Math.cos(slot.rotY);
+  const sin = Math.sin(slot.rotY);
+
+  return {
+    x: slot.x + offset * cos,
+    z: slot.z - offset * sin,
+    scale: cycleIndex === 1 ? 0.88 : 0.8,
+  };
+}
+
 const wallSlots = [
   // Main Hall (3 walls)
   wallSlot(0, 11.9, Math.PI, 12, "main-hall"),
@@ -70,41 +89,68 @@ const assignedItems = ecommerceItem
   : [];
 
 regularItems.forEach((item, index) => {
-  const slot = availableSlots[index % availableSlots.length];
-  assignedItems.push({ item, slot });
+  const slotIndex = index % availableSlots.length;
+  const cycleIndex = Math.floor(index / availableSlots.length);
+  const slot = availableSlots[slotIndex];
+  assignedItems.push({ item, slot, cycleIndex });
 });
 
-const paintingData = assignedItems.map(({ item, slot }) => {
-  const size = effortSizes[item.effort as keyof typeof effortSizes] ?? effortSizes[2];
+type DisplayKind = "wall-panel" | "wall-monitor" | "crt-stack";
+
+function getDisplayKind(room: string, index: number): DisplayKind {
+  if (room === "main-hall" || room === "room-d") return "wall-panel";
+  if (room === "room-a") return "wall-monitor";
+  return index % 2 === 0 ? "crt-stack" : "wall-monitor";
+}
+
+const displayData = assignedItems.map(({ item, slot, cycleIndex = 0 }, index) => {
+  const baseSize = effortSizes[item.effort as keyof typeof effortSizes] ?? effortSizes[2];
+  const kind = getDisplayKind(slot.room, index);
+  const placement = offsetAlongWall(slot, cycleIndex);
+  const repeatScale = placement.scale;
+  const size =
+    kind === "wall-panel"
+      ? { width: baseSize.width * repeatScale, height: baseSize.height * repeatScale }
+      : kind === "wall-monitor"
+        ? {
+            width: Math.max(baseSize.width * 0.82 * repeatScale, 1.45),
+            height: Math.max(baseSize.height * 0.8 * repeatScale, 1.05),
+          }
+        : {
+            width: Math.max(baseSize.width * 0.72 * repeatScale, 1.3),
+            height: Math.max(baseSize.height * 0.7 * repeatScale, 0.95),
+          };
   return {
     title: item.title,
     description: item.description,
     image: item.image,
     effort: item.effort,
     tags: item.tags,
+    kind,
+    room: slot.room,
     width: size.width,
     height: size.height,
-    x: slot.x,
-    z: slot.z,
+    x: placement.x,
+    z: placement.z,
     rotY: slot.rotY,
     facing: slot.facing,
   };
 });
 
-const paintingDataJson = JSON.stringify(paintingData);
+const displayDataJson = JSON.stringify(displayData);
 ---
 
-<BaseLayout title="Gallery">
+<BaseLayout title="Digital Gallery">
   <div class="gallery-wrapper">
     <canvas id="gallery-canvas"></canvas>
-    <div id="painting-labels"></div>
+    <div id="display-labels"></div>
     <div class="gallery-overlay" id="gallery-overlay">
-      <h1>Gallery</h1>
-      <p>Click to explore</p>
+      <h1>Digital Gallery</h1>
+      <p>Click to explore the exhibition</p>
       <span class="hint">WASD to move · Mouse to look</span>
     </div>
   </div>
-  <script type="application/json" id="gallery-data" set:html={paintingDataJson} />
+  <script type="application/json" id="gallery-data" set:html={displayDataJson} />
 </BaseLayout>
 
 <style is:global>
@@ -120,7 +166,7 @@ const paintingDataJson = JSON.stringify(paintingData);
     height: 100%;
   }
 
-  #painting-labels {
+  #display-labels {
     position: absolute;
     inset: 0;
     pointer-events: none;
@@ -128,11 +174,11 @@ const paintingDataJson = JSON.stringify(paintingData);
     display: none;
   }
 
-  #painting-labels.active {
+  #display-labels.active {
     display: block;
   }
 
-  .painting-label {
+  .display-label {
     position: absolute;
     left: 0;
     top: 0;
@@ -151,12 +197,12 @@ const paintingDataJson = JSON.stringify(paintingData);
     pointer-events: none;
   }
 
-  .painting-label.visible {
+  .display-label.visible {
     opacity: 1;
     transform: translate(-50%, 16px) scale(1);
   }
 
-  .painting-label-accent {
+  .display-label-accent {
     display: block;
     width: 24px;
     height: 3px;
@@ -164,7 +210,7 @@ const paintingDataJson = JSON.stringify(paintingData);
     margin-bottom: 10px;
   }
 
-  .painting-label-title {
+  .display-label-title {
     font-size: 0.95rem;
     font-weight: 600;
     display: block;
@@ -172,7 +218,16 @@ const paintingDataJson = JSON.stringify(paintingData);
     color: #f8f4ec;
   }
 
-  .painting-label-desc {
+  .display-label-meta {
+    color: rgba(248, 244, 236, 0.54);
+    font-size: 0.68rem;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    display: block;
+    margin-bottom: 6px;
+  }
+
+  .display-label-desc {
     color: rgba(248, 244, 236, 0.72);
     font-size: 0.8rem;
     line-height: 1.5;
@@ -224,8 +279,11 @@ const paintingDataJson = JSON.stringify(paintingData);
   import * as THREE from 'three';
   import { PointerLockControls } from 'three/addons/controls/PointerLockControls.js';
 
+  type WallFacing = 'positive' | 'negative';
+  type DisplayKind = 'wall-panel' | 'wall-monitor' | 'crt-stack';
+
   function init() {
-  const paintingData = JSON.parse(document.getElementById('gallery-data')?.textContent || '[]');
+  const displayData = JSON.parse(document.getElementById('gallery-data')?.textContent || '[]');
 
   const canvas = document.getElementById('gallery-canvas') as HTMLCanvasElement;
   const overlay = document.getElementById('gallery-overlay') as HTMLElement;
@@ -242,13 +300,12 @@ const paintingDataJson = JSON.stringify(paintingData);
 
   // Renderer
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.25));
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1));
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
-  renderer.toneMappingExposure = 1.05;
-  renderer.shadowMap.enabled = true;
-  renderer.shadowMap.type = THREE.PCFShadowMap;
-  const maxAnisotropy = Math.min(renderer.capabilities.getMaxAnisotropy(), 8);
+  renderer.toneMappingExposure = 1;
+  renderer.shadowMap.enabled = false;
+  const maxAnisotropy = Math.min(renderer.capabilities.getMaxAnisotropy(), 2);
 
   function resize() {
     const w = window.innerWidth;
@@ -266,16 +323,6 @@ const paintingDataJson = JSON.stringify(paintingData);
 
   const fillLight = new THREE.DirectionalLight(0xcdd8e5, 1.35);
   fillLight.position.set(8, 11, 6);
-  fillLight.castShadow = true;
-  fillLight.shadow.mapSize.set(1024, 1024);
-  fillLight.shadow.camera.left = -22;
-  fillLight.shadow.camera.right = 22;
-  fillLight.shadow.camera.top = 22;
-  fillLight.shadow.camera.bottom = -22;
-  fillLight.shadow.camera.near = 1;
-  fillLight.shadow.camera.far = 32;
-  fillLight.shadow.bias = -0.00018;
-  fillLight.shadow.normalBias = 0.025;
   scene.add(fillLight);
 
   const backLight = new THREE.DirectionalLight(0xfff2d8, 0.42);
@@ -356,7 +403,7 @@ const paintingDataJson = JSON.stringify(paintingData);
     });
   }
 
-  const floorColorTexture = canvasTexture(512, (ctx, size) => {
+  const floorColorTexture = canvasTexture(256, (ctx, size) => {
     const gradient = ctx.createLinearGradient(0, 0, size, size);
     gradient.addColorStop(0, '#4e5358');
     gradient.addColorStop(1, '#34383c');
@@ -378,13 +425,13 @@ const paintingDataJson = JSON.stringify(paintingData);
     }
   });
 
-  const floorRoughnessTexture = monochromeTexture(512, (ctx, size) => {
+  const floorRoughnessTexture = monochromeTexture(256, (ctx, size) => {
     ctx.fillStyle = '#d7d7d7';
     ctx.fillRect(0, 0, size, size);
     fillNoise(ctx, size, 5000, [140, 245], [0.02, 0.08], 1.2);
   });
 
-  const floorBumpTexture = monochromeTexture(512, (ctx, size) => {
+  const floorBumpTexture = monochromeTexture(256, (ctx, size) => {
     ctx.fillStyle = '#7b7b7b';
     ctx.fillRect(0, 0, size, size);
     fillNoise(ctx, size, 5400, [110, 170], [0.03, 0.12], 1.1);
@@ -403,7 +450,7 @@ const paintingDataJson = JSON.stringify(paintingData);
     }
   });
 
-  const wallColorTexture = canvasTexture(512, (ctx, size) => {
+  const wallColorTexture = canvasTexture(256, (ctx, size) => {
     const gradient = ctx.createLinearGradient(0, 0, size, 0);
     gradient.addColorStop(0, '#d2cec5');
     gradient.addColorStop(1, '#c7c2b7');
@@ -417,19 +464,19 @@ const paintingDataJson = JSON.stringify(paintingData);
     ctx.fillRect(0, 0, size, size);
   });
 
-  const wallRoughnessTexture = monochromeTexture(512, (ctx, size) => {
+  const wallRoughnessTexture = monochromeTexture(256, (ctx, size) => {
     ctx.fillStyle = '#ededed';
     ctx.fillRect(0, 0, size, size);
     fillNoise(ctx, size, 7000, [150, 250], [0.02, 0.08], 1.4);
   });
 
-  const wallBumpTexture = monochromeTexture(512, (ctx, size) => {
+  const wallBumpTexture = monochromeTexture(256, (ctx, size) => {
     ctx.fillStyle = '#838383';
     ctx.fillRect(0, 0, size, size);
     fillNoise(ctx, size, 8600, [112, 148], [0.025, 0.08], 1.2);
   });
 
-  const ceilingColorTexture = canvasTexture(512, (ctx, size) => {
+  const ceilingColorTexture = canvasTexture(256, (ctx, size) => {
     const gradient = ctx.createLinearGradient(0, 0, 0, size);
     gradient.addColorStop(0, '#52565a');
     gradient.addColorStop(1, '#3a3d41');
@@ -438,19 +485,19 @@ const paintingDataJson = JSON.stringify(paintingData);
     fillNoise(ctx, size, 3400, [70, 118], [0.02, 0.08], 1.2);
   });
 
-  const ceilingRoughnessTexture = monochromeTexture(512, (ctx, size) => {
+  const ceilingRoughnessTexture = monochromeTexture(256, (ctx, size) => {
     ctx.fillStyle = '#f1f1f1';
     ctx.fillRect(0, 0, size, size);
     fillNoise(ctx, size, 2800, [160, 255], [0.02, 0.06], 1.4);
   });
 
-  const ceilingBumpTexture = monochromeTexture(512, (ctx, size) => {
+  const ceilingBumpTexture = monochromeTexture(256, (ctx, size) => {
     ctx.fillStyle = '#7c7c7c';
     ctx.fillRect(0, 0, size, size);
     fillNoise(ctx, size, 3000, [116, 148], [0.02, 0.08], 1.1);
   });
 
-  const frameColorTexture = canvasTexture(512, (ctx, size) => {
+  const frameColorTexture = canvasTexture(256, (ctx, size) => {
     const gradient = ctx.createLinearGradient(0, 0, size, size * 0.2);
     gradient.addColorStop(0, '#33271f');
     gradient.addColorStop(0.5, '#251b16');
@@ -470,13 +517,13 @@ const paintingDataJson = JSON.stringify(paintingData);
     fillNoise(ctx, size, 1800, [40, 90], [0.03, 0.12], 1.1);
   });
 
-  const frameRoughnessTexture = monochromeTexture(512, (ctx, size) => {
+  const frameRoughnessTexture = monochromeTexture(256, (ctx, size) => {
     ctx.fillStyle = '#8b8b8b';
     ctx.fillRect(0, 0, size, size);
     fillNoise(ctx, size, 3600, [70, 180], [0.025, 0.12], 1.2);
   });
 
-  const frameBumpTexture = monochromeTexture(512, (ctx, size) => {
+  const frameBumpTexture = monochromeTexture(256, (ctx, size) => {
     ctx.fillStyle = '#7c7c7c';
     ctx.fillRect(0, 0, size, size);
     for (let i = 0; i < 260; i += 1) {
@@ -498,7 +545,6 @@ const paintingDataJson = JSON.stringify(paintingData);
     roughness: 0.64,
     metalness: 0.04,
     bumpScale: 0.045,
-    side: THREE.DoubleSide,
   };
 
   const ceilingRecipe: MaterialRecipe = {
@@ -508,7 +554,6 @@ const paintingDataJson = JSON.stringify(paintingData);
     roughness: 0.92,
     metalness: 0.02,
     bumpScale: 0.018,
-    side: THREE.DoubleSide,
   };
 
   const wallRecipe: MaterialRecipe = {
@@ -530,7 +575,7 @@ const paintingDataJson = JSON.stringify(paintingData);
     bumpScale: 0.02,
   };
 
-  const frameRecipe: MaterialRecipe = {
+  const woodRecipe: MaterialRecipe = {
     map: frameColorTexture,
     roughnessMap: frameRoughnessTexture,
     bumpMap: frameBumpTexture,
@@ -545,12 +590,6 @@ const paintingDataJson = JSON.stringify(paintingData);
     metalness: 0.72,
   });
 
-  const backPanelMaterial = new THREE.MeshStandardMaterial({
-    color: 0x141212,
-    roughness: 0.86,
-    metalness: 0.06,
-  });
-
   floorRecipe.map.repeat.set(4, 4);
   floorRecipe.roughnessMap?.repeat.set(4, 4);
   floorRecipe.bumpMap?.repeat.set(4, 4);
@@ -563,15 +602,56 @@ const paintingDataJson = JSON.stringify(paintingData);
   trimRecipe.map.repeat.set(3, 1);
   trimRecipe.roughnessMap?.repeat.set(3, 1);
   trimRecipe.bumpMap?.repeat.set(3, 1);
-  frameRecipe.map.repeat.set(2, 2);
-  frameRecipe.roughnessMap?.repeat.set(2, 2);
-  frameRecipe.bumpMap?.repeat.set(2, 2);
+  woodRecipe.map.repeat.set(2, 2);
+  woodRecipe.roughnessMap?.repeat.set(2, 2);
+  woodRecipe.bumpMap?.repeat.set(2, 2);
 
   const floorMaterial = buildMaterial(floorRecipe);
   const ceilingMaterial = buildMaterial(ceilingRecipe);
   const wallMaterial = buildMaterial(wallRecipe);
   const trimMaterial = buildMaterial(trimRecipe);
-  const frameMaterial = buildMaterial(frameRecipe);
+  const woodMaterial = buildMaterial(woodRecipe);
+  const bezelMaterial = new THREE.MeshStandardMaterial({
+    color: 0x101217,
+    roughness: 0.42,
+    metalness: 0.48,
+  });
+  const shellMaterial = new THREE.MeshStandardMaterial({
+    color: 0xd2cabf,
+    roughness: 0.9,
+    metalness: 0.04,
+  });
+  const darkShellMaterial = new THREE.MeshStandardMaterial({
+    color: 0x3a322f,
+    roughness: 0.88,
+    metalness: 0.03,
+  });
+  const metalStandMaterial = new THREE.MeshStandardMaterial({
+    color: 0x585f67,
+    roughness: 0.45,
+    metalness: 0.7,
+  });
+  const cableMaterial = new THREE.MeshStandardMaterial({
+    color: 0x191919,
+    roughness: 0.92,
+    metalness: 0.02,
+  });
+  const jackPlateMaterial = new THREE.MeshStandardMaterial({
+    color: 0xd8d1c6,
+    roughness: 0.88,
+    metalness: 0.03,
+  });
+  const jackSocketMaterial = new THREE.MeshStandardMaterial({
+    color: 0x2c2c2c,
+    roughness: 0.85,
+    metalness: 0.08,
+  });
+  const glassMaterial = new THREE.MeshBasicMaterial({
+    color: 0xd7e4ff,
+    transparent: true,
+    opacity: 0.08,
+    depthWrite: false,
+  });
   trimMaterial.polygonOffset = true;
   trimMaterial.polygonOffsetFactor = -1;
   trimMaterial.polygonOffsetUnits = -1;
@@ -584,7 +664,6 @@ const paintingDataJson = JSON.stringify(paintingData);
     );
     mesh.rotation.x = -Math.PI / 2;
     mesh.position.set(x, 0, z);
-    mesh.receiveShadow = true;
     scene.add(mesh);
   }
 
@@ -613,7 +692,6 @@ const paintingDataJson = JSON.stringify(paintingData);
     );
     mesh.position.set(x, H / 2, z);
     mesh.rotation.y = rotY;
-    mesh.receiveShadow = true;
     scene.add(mesh);
 
     const trimLength = Math.max(w - TRIM_END_INSET * 2, 0.2);
@@ -644,16 +722,22 @@ const paintingDataJson = JSON.stringify(paintingData);
 
   const wallColliders: WallCollider[] = [];
 
-  function createWallCollider(x: number, z: number, length: number, rotY: number): WallCollider {
+  function createBoxCollider(
+    x: number,
+    z: number,
+    length: number,
+    depth: number,
+    rotY: number
+  ): WallCollider {
     const halfLen = length / 2;
-    const halfThick = WALL_THICKNESS / 2;
+    const halfDepth = depth / 2;
     const cos = Math.cos(rotY);
     const sin = Math.sin(rotY);
     const corners = [
-      { dx: -halfLen, dz: -halfThick },
-      { dx: halfLen, dz: -halfThick },
-      { dx: -halfLen, dz: halfThick },
-      { dx: halfLen, dz: halfThick },
+      { dx: -halfLen, dz: -halfDepth },
+      { dx: halfLen, dz: -halfDepth },
+      { dx: -halfLen, dz: halfDepth },
+      { dx: halfLen, dz: halfDepth },
     ];
     let minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity;
     for (const c of corners) {
@@ -665,6 +749,10 @@ const paintingDataJson = JSON.stringify(paintingData);
       if (wz > maxZ) maxZ = wz;
     }
     return { minX, maxX, minZ, maxZ };
+  }
+
+  function createWallCollider(x: number, z: number, length: number, rotY: number): WallCollider {
+    return createBoxCollider(x, z, length, WALL_THICKNESS, rotY);
   }
 
   const PLAYER_RADIUS = 0.3;
@@ -692,13 +780,13 @@ const paintingDataJson = JSON.stringify(paintingData);
       const lightX = x + localOffset * cos;
       const lightZ = z + localOffset * sin;
 
-      const spot = new THREE.SpotLight(0xfff1dc, 22, 16, 0.52, 0.78, 1.35);
+      const spot = new THREE.SpotLight(0xfff1dc, 14, 14, 0.5, 0.9, 1.5);
       spot.position.set(lightX, H - 0.55, lightZ);
 
       const target = new THREE.Object3D();
       target.position.set(targetPoint.x, targetPoint.y, targetPoint.z);
-      scene.add(target);
       spot.target = target;
+      scene.add(target);
       scene.add(spot);
     });
   }
@@ -828,153 +916,353 @@ const paintingDataJson = JSON.stringify(paintingData);
   ]);
 
   // =====================
-  // PAINTINGS FROM WORK COLLECTION
+  // DISPLAYS FROM WORK COLLECTION
   // =====================
-  interface Painting {
+  interface DisplayMarker {
     position: THREE.Vector3;
     title: string;
     desc: string;
     accent: string;
+    meta: string;
   }
 
-  const paintings: Painting[] = [];
+  const displays: DisplayMarker[] = [];
   const textureLoader = new THREE.TextureLoader();
   textureLoader.setCrossOrigin('anonymous');
-  const paintingBottomOffset = 0.9;
 
-  function createPainting(
-    x: number, y: number, z: number,
-    rotY: number,
-    width: number, height: number,
-    title: string, desc: string,
-    imageSrc: string, tags: string[],
-    facing: WallFacing = "positive"
-  ) {
-    const group = new THREE.Group();
+  function localOffsetToWorld(x: number, z: number, rotY: number, localX: number, localZ: number) {
+    const cos = Math.cos(rotY);
+    const sin = Math.sin(rotY);
+    return {
+      x: x + localX * cos + localZ * sin,
+      z: z - localX * sin + localZ * cos,
+    };
+  }
 
-    const shortestSide = Math.min(width, height);
-    const frameThickness = Math.min(Math.max(shortestSide * 0.1, 0.14), 0.26);
-    const frameDepth = Math.max(frameThickness * 0.72, 0.1);
-    const lipThickness = frameThickness * 0.38;
-    const lipDepth = frameDepth * 0.42;
-    const innerWidth = width - lipThickness * 0.8;
-    const innerHeight = height - lipThickness * 0.8;
-    const normalSign = facing === "negative" ? -1 : 1;
-    const shadowGap = 0.03;
-    const artworkDepth = (WALL_THICKNESS / 2 + frameDepth / 2 + shadowGap) * normalSign;
-    const frameMat = frameMaterial;
-
-    const frameTop = new THREE.Mesh(
-      new THREE.BoxGeometry(width + frameThickness * 2, frameThickness, frameDepth),
-      frameMat
-    );
-    frameTop.position.y = height / 2 + frameThickness / 2;
-    frameTop.position.z = artworkDepth;
-
-    const frameBottom = new THREE.Mesh(
-      new THREE.BoxGeometry(width + frameThickness * 2, frameThickness, frameDepth),
-      frameMat
-    );
-    frameBottom.position.y = -height / 2 - frameThickness / 2;
-    frameBottom.position.z = artworkDepth;
-
-    const frameLeft = new THREE.Mesh(
-      new THREE.BoxGeometry(frameThickness, height, frameDepth),
-      frameMat
-    );
-    frameLeft.position.x = -width / 2 - frameThickness / 2;
-    frameLeft.position.z = artworkDepth;
-
-    const frameRight = new THREE.Mesh(
-      new THREE.BoxGeometry(frameThickness, height, frameDepth),
-      frameMat
-    );
-    frameRight.position.x = width / 2 + frameThickness / 2;
-    frameRight.position.z = artworkDepth;
-
-    const lipTop = new THREE.Mesh(
-      new THREE.BoxGeometry(innerWidth + lipThickness * 2, lipThickness, lipDepth),
-      frameMat
-    );
-    lipTop.position.y = innerHeight / 2 + lipThickness / 2;
-    lipTop.position.z = artworkDepth + (frameDepth - lipDepth) * 0.2 * normalSign;
-
-    const lipBottom = new THREE.Mesh(
-      new THREE.BoxGeometry(innerWidth + lipThickness * 2, lipThickness, lipDepth),
-      frameMat
-    );
-    lipBottom.position.y = -innerHeight / 2 - lipThickness / 2;
-    lipBottom.position.z = lipTop.position.z;
-
-    const lipLeft = new THREE.Mesh(
-      new THREE.BoxGeometry(lipThickness, innerHeight, lipDepth),
-      frameMat
-    );
-    lipLeft.position.x = -innerWidth / 2 - lipThickness / 2;
-    lipLeft.position.z = lipTop.position.z;
-
-    const lipRight = new THREE.Mesh(
-      new THREE.BoxGeometry(lipThickness, innerHeight, lipDepth),
-      frameMat
-    );
-    lipRight.position.x = innerWidth / 2 + lipThickness / 2;
-    lipRight.position.z = lipTop.position.z;
-
-    const backPanel = new THREE.Mesh(
-      new THREE.BoxGeometry(width, height, Math.max(frameDepth * 0.22, 0.018)),
-      backPanelMaterial
-    );
-    backPanel.position.z = artworkDepth - frameDepth * 0.18 * normalSign;
-
-    const accentColor = tagToColor(tags);
-    const canvasMat = new THREE.MeshStandardMaterial({
-      color: accentColor,
-      roughness: 0.92,
-      metalness: 0.02,
+  function createScreenMaterial(accentColor: string, imageSrc: string, title: string) {
+    const material = new THREE.MeshStandardMaterial({
+      color: imageSrc ? 0xffffff : accentColor,
+      emissive: new THREE.Color(accentColor).multiplyScalar(imageSrc ? 0.16 : 0.36),
+      roughness: 0.34,
+      metalness: 0.08,
       side: THREE.DoubleSide,
     });
-    const canvasMesh = new THREE.Mesh(
-      new THREE.PlaneGeometry(width, height),
-      canvasMat
-    );
-    canvasMesh.position.z = artworkDepth + (frameDepth * 0.14 + 0.004) * normalSign;
+
     if (imageSrc) {
       textureLoader.load(
         imageSrc,
         (texture) => {
           texture.colorSpace = THREE.SRGBColorSpace;
           texture.anisotropy = maxAnisotropy;
-          canvasMat.map = texture;
-          canvasMat.color.set(0xffffff);
-          canvasMat.needsUpdate = true;
+          material.map = texture;
+          material.needsUpdate = true;
         },
         undefined,
         (error) => {
           console.error(`Failed to load gallery image for "${title}"`, error);
+          material.color.set(accentColor);
+          material.needsUpdate = true;
         }
       );
     }
 
-    [
-      frameTop,
-      frameBottom,
-      frameLeft,
-      frameRight,
-      lipTop,
-      lipBottom,
-      lipLeft,
-      lipRight,
-      backPanel,
-      canvasMesh,
-    ].forEach((mesh) => {
-      group.add(mesh);
-    });
+    return material;
+  }
+
+  function displayMeta(kind: DisplayKind) {
+    if (kind === 'wall-panel') return 'Wall Panel';
+    if (kind === 'wall-monitor') return 'Studio Monitor';
+    return 'CRT Installation';
+  }
+
+  function wiringSeed(title: string) {
+    let hash = 0;
+    for (let i = 0; i < title.length; i += 1) {
+      hash = ((hash << 5) - hash) + title.charCodeAt(i);
+      hash |= 0;
+    }
+    return Math.abs(hash);
+  }
+
+  function addWallJack(
+    group: THREE.Group,
+    x: number,
+    y: number,
+    z: number,
+    normalSign: number
+  ) {
+    const plate = new THREE.Mesh(
+      new THREE.BoxGeometry(0.18, 0.26, 0.02),
+      jackPlateMaterial
+    );
+    plate.position.set(x, y, z);
+    group.add(plate);
+
+    const socket = new THREE.Mesh(
+      new THREE.BoxGeometry(0.06, 0.1, 0.012),
+      jackSocketMaterial
+    );
+    socket.position.set(x, y - 0.015, z + 0.011 * normalSign);
+    group.add(socket);
+  }
+
+  function addCableRun(
+    group: THREE.Group,
+    points: Array<[number, number, number]>,
+    radius = 0.012
+  ) {
+    const curve = new THREE.CatmullRomCurve3(
+      points.map(([x, y, z]) => new THREE.Vector3(x, y, z))
+    );
+    const cable = new THREE.Mesh(
+      new THREE.TubeGeometry(curve, 22, radius, 8, false),
+      cableMaterial
+    );
+    group.add(cable);
+  }
+
+  function addDisplayWiring(group: THREE.Group, options: {
+    origin: [number, number, number];
+    shellWidth: number;
+    shellHeight: number;
+    normalSign: number;
+    title: string;
+    preferLowJack?: boolean;
+    minCableY?: number;
+  }) {
+    const { origin, shellWidth, shellHeight, normalSign, title, preferLowJack = false, minCableY = 0.08 } = options;
+    const seed = wiringSeed(title);
+    const sideSign = seed % 2 === 0 ? 1 : -1;
+    const lateralBase = Math.min(shellWidth * 0.28, 0.62);
+    const lateral = (lateralBase + (seed % 4) * 0.06) * sideSign;
+    const wallZ = (WALL_THICKNESS / 2 + 0.015) * normalSign;
+    const rawDropY = preferLowJack
+      ? origin[1] - (0.32 + (seed % 3) * 0.08)
+      : -shellHeight / 2 - 0.08 - (seed % 3) * 0.06;
+    const dropY = Math.max(rawDropY, minCableY);
+    const wallJackY = preferLowJack
+      ? 0.26 + (seed % 4) * 0.07
+      : -shellHeight / 2 - 0.28 - (seed % 5) * 0.07;
+    const wallJackX = lateral;
+    const bendX = wallJackX * (0.4 + (seed % 3) * 0.12);
+    const bendY = wallJackY + 0.16 + (seed % 3) * 0.05;
+    const bendZ = wallZ + (0.03 + (seed % 2) * 0.025) * normalSign;
+
+    addWallJack(group, wallJackX, wallJackY, wallZ, normalSign);
+    addCableRun(group, [
+      origin,
+      [origin[0], dropY, origin[2] - 0.04 * normalSign],
+      [bendX, bendY, bendZ],
+      [wallJackX, wallJackY, wallZ + 0.02 * normalSign],
+    ], 0.012);
+  }
+
+  function createWallDisplay(
+    x: number,
+    y: number,
+    z: number,
+    rotY: number,
+    width: number,
+    height: number,
+    title: string,
+    desc: string,
+    imageSrc: string,
+    tags: string[],
+    kind: 'wall-panel' | 'wall-monitor',
+    facing: WallFacing = 'positive'
+  ) {
+    const group = new THREE.Group();
+    const accentColor = tagToColor(tags);
+    const normalSign = facing === 'negative' ? -1 : 1;
+    const bodyDepth = kind === 'wall-panel' ? 0.22 : 0.34;
+    const bezel = kind === 'wall-panel' ? 0.1 : 0.14;
+    const shellWidth = width + bezel * 1.35;
+    const shellHeight = height + bezel * 1.25;
+    const mountDepth = WALL_THICKNESS / 2 + bodyDepth / 2 + 0.035;
+    const faceDepth = mountDepth + bodyDepth / 2;
+    const screenMat = createScreenMaterial(accentColor, imageSrc, title);
+
+    const shell = new THREE.Mesh(
+      new THREE.BoxGeometry(shellWidth, shellHeight, bodyDepth),
+      darkShellMaterial
+    );
+    shell.position.z = mountDepth * normalSign;
+    group.add(shell);
+
+    const mount = new THREE.Mesh(
+      new THREE.BoxGeometry(Math.max(width * 0.22, 0.24), Math.max(height * 0.18, 0.2), 0.08),
+      metalStandMaterial
+    );
+    mount.position.z = (WALL_THICKNESS / 2 + 0.05) * normalSign;
+    group.add(mount);
+
+    const screenHousing = new THREE.Mesh(
+      new THREE.BoxGeometry(width + bezel * 0.75, height + bezel * 0.75, 0.05),
+      bezelMaterial
+    );
+    screenHousing.position.z = (faceDepth - 0.03) * normalSign;
+    group.add(screenHousing);
+
+    const screen = new THREE.Mesh(
+      new THREE.PlaneGeometry(width, height),
+      screenMat
+    );
+    screen.position.z = (faceDepth + 0.003) * normalSign;
+    group.add(screen);
+
+    const glass = new THREE.Mesh(
+      new THREE.PlaneGeometry(width * 0.985, height * 0.985),
+      glassMaterial
+    );
+    glass.position.z = screen.position.z + 0.006 * normalSign;
+    group.add(glass);
+
+    const indicator = new THREE.Mesh(
+      new THREE.BoxGeometry(0.08, 0.02, 0.015),
+      new THREE.MeshStandardMaterial({
+        color: accentColor,
+        emissive: accentColor,
+        emissiveIntensity: 0.9,
+      })
+    );
+    indicator.position.set(0, -shellHeight / 2 + 0.08, (faceDepth + 0.01) * normalSign);
+    group.add(indicator);
+
+    addDisplayWiring(
+      group,
+      {
+        origin: [0, -shellHeight / 2 + 0.06, (mountDepth - bodyDepth * 0.12) * normalSign],
+        shellWidth,
+        shellHeight,
+        normalSign,
+        title,
+      }
+    );
 
     group.position.set(x, y, z);
     group.rotation.y = rotY;
     scene.add(group);
 
-    paintings.push({ position: new THREE.Vector3(x, y, z), title, desc, accent: accentColor });
+    const markerPos = localOffsetToWorld(x, z, rotY, 0, (faceDepth + 0.16) * normalSign);
+    displays.push({
+      position: new THREE.Vector3(markerPos.x, y, markerPos.z),
+      title,
+      desc,
+      accent: accentColor,
+      meta: displayMeta(kind),
+    });
+  }
+
+  function createCrtDisplay(
+    x: number,
+    z: number,
+    rotY: number,
+    width: number,
+    height: number,
+    title: string,
+    desc: string,
+    imageSrc: string,
+    tags: string[],
+    facing: WallFacing = 'positive'
+  ) {
+    const group = new THREE.Group();
+    const accentColor = tagToColor(tags);
+    const normalSign = facing === 'negative' ? -1 : 1;
+    const stoolHeight = 0.82;
+    const stoolTopWidth = Math.max(width * 0.78, 1.1);
+    const stoolTopDepth = 0.62;
+    const tvWidth = width + 0.42;
+    const tvHeight = height + 0.5;
+    const tvDepth = 0.78;
+    const frontOffset = WALL_THICKNESS / 2 + tvDepth / 2 + 0.74;
+    const tvCenterY = stoolHeight + tvHeight / 2 + 0.08;
+    const screenInset = tvDepth / 2 + 0.006;
+    const screenMat = createScreenMaterial(accentColor, imageSrc, title);
+
+    const stoolTop = new THREE.Mesh(
+      new THREE.BoxGeometry(stoolTopWidth, 0.08, stoolTopDepth),
+      woodMaterial
+    );
+    stoolTop.position.set(0, stoolHeight, frontOffset * normalSign);
+    group.add(stoolTop);
+
+    const legHeight = stoolHeight;
+    const legGeometry = new THREE.BoxGeometry(0.08, legHeight, 0.08);
+    const legOffsets = [
+      [-stoolTopWidth / 2 + 0.08, stoolTopDepth / 2 - 0.08],
+      [stoolTopWidth / 2 - 0.08, stoolTopDepth / 2 - 0.08],
+      [-stoolTopWidth / 2 + 0.08, -stoolTopDepth / 2 + 0.08],
+      [stoolTopWidth / 2 - 0.08, -stoolTopDepth / 2 + 0.08],
+    ];
+    legOffsets.forEach(([lx, lz]) => {
+      const leg = new THREE.Mesh(legGeometry, woodMaterial);
+      leg.position.set(lx, legHeight / 2, frontOffset * normalSign + lz);
+      group.add(leg);
+    });
+
+    const tvBody = new THREE.Mesh(
+      new THREE.BoxGeometry(tvWidth, tvHeight, tvDepth),
+      shellMaterial
+    );
+    tvBody.position.set(0, tvCenterY, frontOffset * normalSign);
+    group.add(tvBody);
+
+    const screenBezel = new THREE.Mesh(
+      new THREE.BoxGeometry(width + 0.22, height + 0.22, 0.08),
+      bezelMaterial
+    );
+    screenBezel.position.set(0, tvCenterY + 0.02, (frontOffset + (tvDepth / 2 - 0.035)) * normalSign);
+    group.add(screenBezel);
+
+    const screen = new THREE.Mesh(
+      new THREE.PlaneGeometry(width, height),
+      screenMat
+    );
+    screen.position.set(0, tvCenterY + 0.02, (frontOffset + screenInset) * normalSign);
+    group.add(screen);
+
+    const glass = new THREE.Mesh(
+      new THREE.PlaneGeometry(width * 0.98, height * 0.98),
+      glassMaterial
+    );
+    glass.position.set(0, tvCenterY + 0.02, screen.position.z + 0.008 * normalSign);
+    group.add(glass);
+
+    addDisplayWiring(
+      group,
+      {
+        origin: [0, tvCenterY - tvHeight * 0.22, (frontOffset - tvDepth / 2 + 0.02) * normalSign],
+        shellWidth: tvWidth,
+        shellHeight: tvHeight,
+        normalSign,
+        title,
+        preferLowJack: true,
+      }
+    );
+
+    group.position.set(x, 0, z);
+    group.rotation.y = rotY;
+    scene.add(group);
+
+    const colliderPos = localOffsetToWorld(x, z, rotY, 0, frontOffset * normalSign);
+    wallColliders.push(
+      createBoxCollider(
+        colliderPos.x,
+        colliderPos.z,
+        Math.max(tvWidth, stoolTopWidth),
+        tvDepth + 0.24,
+        rotY
+      )
+    );
+
+    const markerPos = localOffsetToWorld(x, z, rotY, 0, (frontOffset + tvDepth / 2 + 0.16) * normalSign);
+    displays.push({
+      position: new THREE.Vector3(markerPos.x, tvCenterY, markerPos.z),
+      title,
+      desc,
+      accent: accentColor,
+      meta: displayMeta('crt-stack'),
+    });
   }
 
   function tagToColor(tags: string[]): string {
@@ -993,13 +1281,15 @@ const paintingDataJson = JSON.stringify(paintingData);
     return palette[Math.abs(hash) % palette.length];
   }
 
-  // Create paintings from work collection data
-  const data = paintingData as Array<{
+  // Create displays from work collection data
+  const data = displayData as Array<{
     title: string;
     description: string;
     image: string;
     effort: number;
     tags: string[];
+    kind: DisplayKind;
+    room: string;
     width: number;
     height: number;
     x: number;
@@ -1009,29 +1299,54 @@ const paintingDataJson = JSON.stringify(paintingData);
   }>;
 
   data.forEach((item) => {
-    createPainting(
-      item.x, item.height / 2 + paintingBottomOffset, item.z,
+    if (item.kind === 'crt-stack') {
+      createCrtDisplay(
+        item.x,
+        item.z,
+        item.rotY,
+        item.width,
+        item.height,
+        item.title,
+        item.description,
+        item.image,
+        item.tags,
+        item.facing
+      );
+      return;
+    }
+
+    const y = item.kind === 'wall-panel' ? item.height / 2 + 1.02 : item.height / 2 + 1.2;
+    createWallDisplay(
+      item.x,
+      y,
+      item.z,
       item.rotY,
-      item.width, item.height,
-      item.title, item.description,
-      item.image, item.tags, item.facing
+      item.width,
+      item.height,
+      item.title,
+      item.description,
+      item.image,
+      item.tags,
+      item.kind,
+      item.facing
     );
   });
 
   // Label system
-  const labelsContainer = document.getElementById('painting-labels')!;
+  const labelsContainer = document.getElementById('display-labels')!;
   const labelEls: { el: HTMLDivElement; pos: THREE.Vector3 }[] = [];
 
-  paintings.forEach((p) => {
+  displays.forEach((display) => {
     const el = document.createElement('div');
-    el.className = 'painting-label';
+    el.className = 'display-label';
     el.innerHTML = `
-      <span class="painting-label-accent" style="background: ${p.accent}"></span>
-      <span class="painting-label-title">${p.title}</span>
-      <span class="painting-label-desc">${p.desc}</span>
+      <span class="display-label-accent" style="background: ${display.accent}"></span>
+      <span class="display-label-meta">${display.meta}</span>
+      <span class="display-label-title">${display.title}</span>
+      <span class="display-label-desc">${display.desc}</span>
     `;
     labelsContainer.appendChild(el);
-    labelEls.push({ el, pos: p.position.clone() });
+    labelEls.push({ el, pos: display.position.clone() });
   });
 
   // Controls

@@ -2,25 +2,29 @@
 ---
 
 <figure class="voxel" aria-hidden="true">
-  <div class="voxel__scene" id="voxel-scene"></div>
+  <div class="voxel__stage"></div>
 </figure>
 
 <style>
   .voxel {
+    --v-bg:         var(--gray-900);
+    --v-fill:       var(--brand-clr);
+    --v-fill-light: var(--color-7);
+    --v-stroke:     var(--color-background);
+
     position: relative;
     width: 100%;
     height: 100%;
     margin: 0;
-    background: var(--color-background);
     overflow: hidden;
   }
 
-  .voxel__scene {
+  .voxel__stage {
     position: absolute;
     inset: 0;
   }
 
-  .voxel__scene :global(svg) {
+  .voxel__stage :global(svg) {
     width: 100%;
     height: 100%;
     display: block;
@@ -31,105 +35,92 @@
   import { Heerich } from 'heerich';
 
   function init() {
-    const container = document.getElementById('voxel-scene');
-    if (!container) return;
+    document.querySelectorAll<HTMLElement>('.voxel').forEach((figure) => {
+      const stage = figure.querySelector<HTMLElement>('.voxel__stage');
+      if (!stage) return;
 
-    const prefersReducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      const prefersReducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-    const scope = container.closest('.voxel');
-    const palette = getComputedStyle(scope ?? document.documentElement);
-    const token = (name: string, fallback: string) => palette.getPropertyValue(name)?.trim() || fallback;
+      const styles  = getComputedStyle(figure);
+      const token   = (name: string, fallback: string) => styles.getPropertyValue(name)?.trim() || fallback;
 
-    const brand  = token('--brand-clr',        'oklch(0.45 0.18 250)');
-    const bg     = token('--color-background',  '#ffffff');
+      const fill      = token('--v-fill',       '#2a2a32');
+      const fillLight = token('--v-fill-light', '#3d3d48');
+      const stroke    = token('--v-stroke',     '#4a4a58');
 
-    // Derive lighter/darker faces from brand using color-mix
-    const brandLight = `color-mix(in oklch, ${brand}, white 30%)`;
-    const brandDark  = `color-mix(in oklch, ${brand}, black 25%)`;
-
-    const h = new Heerich({
-      tile: 36,
-      camera: { type: 'perspective', position: [6, 8], distance: 14 },
-      style: { fill: brand, stroke: bg, strokeWidth: 0.5 },
-    });
-
-    // Spiral staircase: each step rotates ~40° around center and rises 1 unit
-    const STEPS = 18;
-    const RADIUS = 5;
-    const STEP_W = 4;
-    const STEP_D = 2;
-    const cx = 8;
-    const cz = 8;
-
-    for (let i = 0; i < STEPS; i++) {
-      const angle = (i / STEPS) * Math.PI * 2 * 1.5; // 1.5 full rotations
-      const x = Math.round(cx + Math.cos(angle) * RADIUS - STEP_W / 2);
-      const z = Math.round(cz + Math.sin(angle) * RADIUS - STEP_D / 2);
-      const y = i;
-
-      h.applyGeometry({
-        type: 'box',
-        position: [x, y, z],
-        size: [STEP_W, 1, STEP_D],
-        opaque: false,
-        style: {
-          top:     { fill: brandLight, stroke: bg, strokeWidth: 0.5 },
-          front:   { fill: brand,      stroke: bg, strokeWidth: 0.5 },
-          left:    { fill: brandDark,  stroke: bg, strokeWidth: 0.5 },
-          default: { fill: brandDark,  stroke: bg, strokeWidth: 0.5 },
-        },
+      const h = new Heerich({
+        tile: 38,
+        camera: { type: 'perspective', position: [6, 8], distance: 28 },
+        style: { fill, stroke, strokeWidth: 0.5 },
       });
-    }
 
-    // Central column
-    h.applyGeometry({
-      type: 'box',
-      position: [cx - 1, 0, cz - 1],
-      size: [2, STEPS, 2],
-      opaque: false,
-      style: {
-        top:     { fill: brandLight, stroke: bg, strokeWidth: 0.5 },
-        front:   { fill: brand,      stroke: bg, strokeWidth: 0.5 },
-        left:    { fill: brandDark,  stroke: bg, strokeWidth: 0.5 },
-        default: { fill: brandDark,  stroke: bg, strokeWidth: 0.5 },
-      },
-    });
+      function buildScene() {
+        h.clear();
 
-    const render = () => {
-      container.innerHTML = h.toSVG({ padding: 40 });
-    };
-
-    render();
-
-    if (!prefersReducedMotion) {
-      let rafId: number;
-      const radius = 13;
-      const camY = 9;
-      const rotSpeed = 0.00014;
-
-      const animate = (now: number) => {
-        const angle = now * rotSpeed;
-        const px = Math.cos(angle) * radius;
-        const py = Math.sin(angle * 0.6) * radius;
-        const drift = Math.sin(now * 0.00008) * 1.5;
-        const dist  = 14 + Math.sin(now * 0.00005) * 1.5;
-        h.setCamera({
-          type: 'perspective',
-          position: [px + camY, py + camY + drift],
-          distance: dist,
+        const D = 4; // depth
+        const s = (x: number, y: number, w: number, h2: number) => ({
+          type: 'box' as const,
+          position: [x, y, 0] as [number, number, number],
+          size: [w, h2, D] as [number, number, number],
+          opaque: false,
+          style: {
+            default: { fill,      stroke, strokeWidth: 0.5 },
+            top:     { fill: fillLight, stroke, strokeWidth: 0.5 },
+          },
         });
-        render();
-        rafId = requestAnimationFrame(animate);
+
+        // ø on a 14-wide × 18-tall grid, 2-voxel stroke weight
+        // — O outline as 4 merged boxes —
+        h.applyGeometry(s(2,  0,  10, 2));  // bottom cap
+        h.applyGeometry(s(2,  16, 10, 2));  // top cap
+        h.applyGeometry(s(0,  2,  2,  14)); // left wall
+        h.applyGeometry(s(12, 2,  2,  14)); // right wall
+
+        // — diagonal slash: one box per column (14 calls, not 400) —
+        const slashCols = 14;
+        for (let c = 0; c < slashCols; c++) {
+          const r = Math.round(1 + (c / (slashCols - 1)) * 15);
+          h.applyGeometry(s(c, r, 1, 2));
+        }
+      }
+
+      const render = () => {
+        stage.innerHTML = h.toSVG({ padding: 40 });
       };
 
-      rafId = requestAnimationFrame(animate);
+      buildScene();
+      render();
 
-      document.addEventListener(
-        'astro:before-swap',
-        () => cancelAnimationFrame(rafId),
-        { once: true },
-      );
-    }
+      if (!prefersReducedMotion) {
+        let rafId: number;
+        const rotationSpeed = 0.00016;
+        const radius = 22;
+        const camY   = 8;
+
+        const animate = (now: number) => {
+          const angle = now * rotationSpeed;
+          const px    = Math.cos(angle * 1.0) * radius;
+          const py    = Math.sin(angle * 0.7) * radius;
+          const drift = Math.sin(now * 0.00011) * 1.5;
+          const dist  = 28 + Math.sin(now * 0.00007) * 1.2;
+          h.setCamera({
+            type: 'perspective',
+            position: [px + camY, py + camY + drift],
+            distance: dist,
+          });
+          render();
+          rafId = requestAnimationFrame(animate);
+        };
+
+        rafId = requestAnimationFrame(animate);
+
+        document.addEventListener(
+          'astro:before-swap',
+          () => cancelAnimationFrame(rafId),
+          { once: true },
+        );
+      }
+    });
   }
 
   document.addEventListener('astro:page-load', init);
