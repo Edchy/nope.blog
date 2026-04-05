@@ -2,15 +2,22 @@
 import BaseLayout from "../layouts/BaseLayout.astro";
 import { getCollection } from "astro:content";
 
+function mediaSrc(media: string | { src: string } | undefined) {
+  return typeof media === "string" ? media : media?.src ?? "";
+}
+
 const workItems = (await getCollection("work")).map((item) => ({
   id: item.id.replace(/\/index$/, ""),
   title: item.data.title,
   description: item.data.description ?? "",
-  image: item.data.image ?? "",
-  images: item.data.images ?? [],
-  video: item.data.video ?? "",
+  image: mediaSrc(item.data.image),
+  images: (item.data.images ?? []).map((image) => mediaSrc(image)).filter(Boolean),
+  video: mediaSrc(item.data.video),
   effort: item.data.effort ?? 2,
   tags: item.data.tags ?? [],
+  tech: item.data.tech ?? [],
+  date: item.data.date,
+  url: item.data.url ?? "",
 }));
 
 const effortSizes = {
@@ -160,6 +167,8 @@ const displayData = assignedItems.map(({ item, slot, cycleIndex = 0 }, index) =>
     mediaKind: media.mediaKind,
     effort: item.effort,
     tags: item.tags,
+    tech: item.tech,
+    date: item.date instanceof Date ? item.date.toISOString() : String(item.date),
     kind,
     room: slot.room,
     width: size.width,
@@ -168,6 +177,7 @@ const displayData = assignedItems.map(({ item, slot, cycleIndex = 0 }, index) =>
     z: placement.z,
     rotY: slot.rotY,
     facing: slot.facing,
+    url: item.url,
   };
 });
 
@@ -275,6 +285,42 @@ const displayDataJson = JSON.stringify(displayData);
     font-size: 1rem;
     line-height: 1.6;
     display: block;
+  }
+  .display-label-tech {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin-top: 14px;
+  }
+  .display-label-tech-tag {
+    font-size: 0.7rem;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: rgba(246, 247, 251, 0.7);
+    background: rgba(255, 255, 255, 0.08);
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    border-radius: 6px;
+    padding: 3px 8px;
+  }
+  .display-label-link {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    margin-top: 14px;
+    font-size: 0.78rem;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: rgba(246, 247, 251, 0.7);
+  }
+  .display-label-link kbd {
+    font-family: inherit;
+    font-size: 0.72rem;
+    color: #f4f4f5;
+    background: rgba(255, 255, 255, 0.12);
+    border: 1px solid rgba(255, 255, 255, 0.22);
+    border-radius: 5px;
+    padding: 2px 7px;
+    letter-spacing: 0;
   }
 
   .gallery-overlay {
@@ -967,14 +1013,17 @@ const displayDataJson = JSON.stringify(displayData);
     labelPosition: THREE.Vector3;
     title: string;
     desc: string;
+    tech: string[];
+    date: string;
     accent: string;
     meta: string;
+    url: string;
   }
 
   interface AnimatedScreen {
     kind: DisplayMediaKind;
     pos: THREE.Vector3;
-    material: THREE.MeshStandardMaterial;
+    material: THREE.MeshBasicMaterial;
     textures?: THREE.Texture[];
     currentIndex?: number;
     lastSwapAt?: number;
@@ -985,8 +1034,6 @@ const displayDataJson = JSON.stringify(displayData);
 
   const displays: DisplayMarker[] = [];
   const animatedScreens: AnimatedScreen[] = [];
-  const textureLoader = new THREE.TextureLoader();
-  textureLoader.setCrossOrigin('anonymous');
 
   function localOffsetToWorld(x: number, z: number, rotY: number, localX: number, localZ: number) {
     const cos = Math.cos(rotY);
@@ -998,18 +1045,31 @@ const displayDataJson = JSON.stringify(displayData);
   }
 
   function loadTexture(url: string, onLoad: (texture: THREE.Texture) => void, onError?: () => void) {
-    textureLoader.load(
-      url,
-      (texture) => {
-        texture.colorSpace = THREE.SRGBColorSpace;
-        texture.anisotropy = maxAnisotropy;
-        onLoad(texture);
-      },
-      undefined,
-      () => {
-        onError?.();
+    const image = new Image();
+    image.decoding = 'async';
+    if (/^https?:\/\//i.test(url)) {
+      image.crossOrigin = 'anonymous';
+    }
+
+    image.onload = async () => {
+      try {
+        await image.decode?.();
+      } catch {
+        // Ignore decode failures after a successful load and let the texture upload proceed.
       }
-    );
+
+      const texture = new THREE.Texture(image);
+      texture.needsUpdate = true;
+      texture.colorSpace = THREE.SRGBColorSpace;
+      texture.anisotropy = maxAnisotropy;
+      onLoad(texture);
+    };
+
+    image.onerror = () => {
+      onError?.();
+    };
+
+    image.src = encodeURI(url);
   }
 
   function contentMeta(kind: DisplayMediaKind) {
@@ -1027,11 +1087,8 @@ const displayDataJson = JSON.stringify(displayData);
     title: string,
     position: THREE.Vector3
   ) {
-    const material = new THREE.MeshStandardMaterial({
+    const material = new THREE.MeshBasicMaterial({
       color: imageSrc ? 0xffffff : accentColor,
-      emissive: new THREE.Color(accentColor).multiplyScalar(imageSrc ? 0.16 : 0.36),
-      roughness: 0.34,
-      metalness: 0.08,
       side: THREE.DoubleSide,
     });
 
@@ -1219,6 +1276,9 @@ const displayDataJson = JSON.stringify(displayData);
     imageSources: string[],
     videoSrc: string,
     tags: string[],
+    tech: string[],
+    date: string,
+    url: string,
     kind: 'wall-panel' | 'wall-monitor',
     facing: WallFacing = 'positive'
   ) {
@@ -1268,6 +1328,9 @@ const displayDataJson = JSON.stringify(displayData);
       screenMat
     );
     screen.position.z = (faceDepth + 0.003) * normalSign;
+    if (normalSign < 0) {
+      screen.rotation.y = Math.PI;
+    }
     group.add(screen);
 
     const glass = new THREE.Mesh(
@@ -1275,6 +1338,9 @@ const displayDataJson = JSON.stringify(displayData);
       glassMaterial
     );
     glass.position.z = screen.position.z + 0.006 * normalSign;
+    if (normalSign < 0) {
+      glass.rotation.y = Math.PI;
+    }
     group.add(glass);
 
     const indicator = new THREE.Mesh(
@@ -1316,8 +1382,11 @@ const displayDataJson = JSON.stringify(displayData);
       labelPosition: new THREE.Vector3(labelAnchor.x, y + 0.08, labelAnchor.z),
       title,
       desc,
+      tech,
+      date,
       accent: accentColor,
       meta: displayMeta(kind, mediaKind),
+      url,
     });
   }
 
@@ -1334,6 +1403,9 @@ const displayDataJson = JSON.stringify(displayData);
     imageSources: string[],
     videoSrc: string,
     tags: string[],
+    tech: string[],
+    date: string,
+    url: string,
     facing: WallFacing = 'positive'
   ) {
     const group = new THREE.Group();
@@ -1399,6 +1471,9 @@ const displayDataJson = JSON.stringify(displayData);
       screenMat
     );
     screen.position.set(0, tvCenterY + 0.02, (frontOffset + screenInset) * normalSign);
+    if (normalSign < 0) {
+      screen.rotation.y = Math.PI;
+    }
     group.add(screen);
 
     const glass = new THREE.Mesh(
@@ -1406,6 +1481,9 @@ const displayDataJson = JSON.stringify(displayData);
       glassMaterial
     );
     glass.position.set(0, tvCenterY + 0.02, screen.position.z + 0.008 * normalSign);
+    if (normalSign < 0) {
+      glass.rotation.y = Math.PI;
+    }
     group.add(glass);
 
     addDisplayWiring(
@@ -1448,8 +1526,11 @@ const displayDataJson = JSON.stringify(displayData);
       labelPosition: new THREE.Vector3(labelAnchor.x, tvCenterY + 0.04, labelAnchor.z),
       title,
       desc,
+      tech,
+      date,
       accent: accentColor,
       meta: displayMeta('crt-stack', mediaKind),
+      url,
     });
   }
 
@@ -1479,6 +1560,8 @@ const displayDataJson = JSON.stringify(displayData);
     video: string;
     effort: number;
     tags: string[];
+    tech: string[];
+    date: string;
     kind: DisplayKind;
     room: string;
     width: number;
@@ -1491,21 +1574,24 @@ const displayDataJson = JSON.stringify(displayData);
 
   data.forEach((item) => {
     if (item.kind === 'crt-stack') {
-      createCrtDisplay(
-        item.x,
-        item.z,
-        item.rotY,
-        item.width,
-        item.height,
-        item.title,
-        item.description,
-        item.mediaKind,
-        item.image,
-        item.images,
-        item.video,
-        item.tags,
-        item.facing
-      );
+    createCrtDisplay(
+      item.x,
+      item.z,
+      item.rotY,
+      item.width,
+      item.height,
+      item.title,
+      item.description,
+      item.mediaKind,
+      item.image,
+      item.images,
+      item.video,
+      item.tags,
+      item.tech,
+      item.date,
+      item.url,
+      item.facing
+    );
       return;
     }
 
@@ -1524,6 +1610,9 @@ const displayDataJson = JSON.stringify(displayData);
       item.images,
       item.video,
       item.tags,
+      item.tech,
+      item.date,
+      item.url,
       item.kind,
       item.facing
     );
@@ -1531,19 +1620,28 @@ const displayDataJson = JSON.stringify(displayData);
 
   // Label system
   const labelsContainer = document.getElementById('display-labels')!;
-  const labelEls: { el: HTMLDivElement; pos: THREE.Vector3 }[] = [];
+  const labelEls: { el: HTMLDivElement; pos: THREE.Vector3; url: string }[] = [];
 
   displays.forEach((display) => {
     const el = document.createElement('div');
     el.className = 'display-label';
+    const year = display.date ? new Date(display.date).getFullYear() : '';
+    const techHtml = display.tech?.length
+      ? `<span class="display-label-tech">${display.tech.map((t: string) => `<span class="display-label-tech-tag">${t}</span>`).join('')}</span>`
+      : '';
+    const linkHtml = display.url
+      ? `<span class="display-label-link"><kbd>E</kbd> Visit</span>`
+      : "";
     el.innerHTML = `
       <span class="display-label-accent" style="background: ${display.accent}"></span>
-      <span class="display-label-meta">${display.meta}</span>
+      <span class="display-label-meta">${display.meta}${year ? ` · ${year}` : ''}</span>
       <span class="display-label-title">${display.title}</span>
       <span class="display-label-desc">${display.desc}</span>
+      ${techHtml}
+      ${linkHtml}
     `;
     labelsContainer.appendChild(el);
-    labelEls.push({ el, pos: display.labelPosition.clone() });
+    labelEls.push({ el, pos: display.labelPosition.clone(), url: display.url });
   });
 
   // Controls
@@ -1587,6 +1685,11 @@ const displayDataJson = JSON.stringify(displayData);
       case 'KeyS': case 'ArrowDown': keys.backward = true; break;
       case 'KeyA': case 'ArrowLeft': keys.left = true; break;
       case 'KeyD': case 'ArrowRight': keys.right = true; break;
+      case 'KeyE':
+        if (controls.isLocked && activeLabel?.url) {
+          window.open(activeLabel.url, '_blank', 'noopener,noreferrer');
+        }
+        break;
     }
   });
   document.addEventListener('keyup', (e) => {
@@ -1599,6 +1702,7 @@ const displayDataJson = JSON.stringify(displayData);
   });
 
   // Animation
+  let activeLabel: { el: HTMLDivElement; pos: THREE.Vector3; dist: number; screenPos: THREE.Vector3; url: string } | null = null;
   const velocity = new THREE.Vector3();
   const direction = new THREE.Vector3();
   const speed = 1;
@@ -1659,9 +1763,9 @@ const displayDataJson = JSON.stringify(displayData);
     const showDist = 5;
     const activeMediaDist = 7;
 
-    let activeLabel: { el: HTMLDivElement; pos: THREE.Vector3; dist: number; screenPos: THREE.Vector3 } | null = null;
+    activeLabel = null;
 
-    labelEls.forEach(({ el, pos }) => {
+    labelEls.forEach(({ el, pos, url }) => {
       el.classList.remove('visible');
       const dist = camera.position.distanceTo(pos);
       if (dist >= showDist) return;
@@ -1670,7 +1774,7 @@ const displayDataJson = JSON.stringify(displayData);
       if (screenPos.z > 1) return;
 
       if (!activeLabel || dist < activeLabel.dist) {
-        activeLabel = { el, pos, dist, screenPos };
+        activeLabel = { el, pos, dist, screenPos, url };
       }
     });
 

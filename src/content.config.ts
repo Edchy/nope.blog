@@ -13,15 +13,17 @@ const blog = defineCollection({
 
 const work = defineCollection({
   loader: glob({ pattern: '**/*.md', base: './src/content/work' }),
-  schema: z.object({
-    title: z.string(),
-    description: z.string().optional(),
-    date: z.date(),
-    tags: z.array(z.string()).default([]),
+  schema: ({ image }) =>
+    z.object({
+      title: z.string(),
+      description: z.string().optional(),
+      date: z.date(),
+      tags: z.array(z.string()).default([]),
     url: z.string().url().optional(),
-    image: z.string().optional(),
-    images: z.array(z.string()).default([]),
+    image: z.union([image(), z.string().url()]).optional(),
+    images: z.array(z.union([image(), z.string().url()])).default([]),
     video: z.string().optional(),
+    tech: z.array(z.string()).default([]),
     effort: z.number().min(1).max(3).default(2),
   }),
 });
