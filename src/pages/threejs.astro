@@ -138,9 +138,11 @@ const paintingDataJson = JSON.stringify(paintingData);
     top: 0;
     width: 240px;
     padding: 16px 20px;
-    background: #fff;
-    border: 1px solid #e5e5e5;
-    color: #111;
+    background: rgba(24, 26, 29, 0.9);
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    box-shadow: 0 20px 48px rgba(0, 0, 0, 0.24);
+    backdrop-filter: blur(8px);
+    color: #f5f1ea;
     font-size: 0.85rem;
     line-height: 1.5;
     transform: translate(-50%, 16px) scale(0.95);
@@ -167,11 +169,11 @@ const paintingDataJson = JSON.stringify(paintingData);
     font-weight: 600;
     display: block;
     margin-bottom: 4px;
-    color: #111;
+    color: #f8f4ec;
   }
 
   .painting-label-desc {
-    color: #666;
+    color: rgba(248, 244, 236, 0.72);
     font-size: 0.8rem;
     line-height: 1.5;
     display: block;
@@ -185,7 +187,9 @@ const paintingDataJson = JSON.stringify(paintingData);
     align-items: center;
     justify-content: center;
     gap: 12px;
-    background: rgba(255, 255, 255, 0.95);
+    background:
+      radial-gradient(circle at top, rgba(255, 255, 255, 0.08), transparent 45%),
+      linear-gradient(180deg, rgba(19, 21, 24, 0.88), rgba(11, 12, 14, 0.94));
     cursor: pointer;
     transition: opacity 0.4s;
   }
@@ -199,18 +203,18 @@ const paintingDataJson = JSON.stringify(paintingData);
     font-size: 2.5rem;
     font-weight: 600;
     letter-spacing: -0.02em;
-    color: #111;
+    color: #f7f3eb;
     margin: 0;
   }
 
   .gallery-overlay p {
-    color: #666;
+    color: rgba(247, 243, 235, 0.78);
     font-size: 1rem;
     margin: 0;
   }
 
   .gallery-overlay .hint {
-    color: #999;
+    color: rgba(247, 243, 235, 0.48);
     font-size: 0.8rem;
     margin-top: 16px;
   }
@@ -229,7 +233,8 @@ const paintingDataJson = JSON.stringify(paintingData);
 
   // Scene
   const scene = new THREE.Scene();
-  scene.background = new THREE.Color(0xf5f5f5);
+  scene.background = new THREE.Color(0x111417);
+  scene.fog = new THREE.Fog(0x111417, 16, 45);
 
   // Camera
   const camera = new THREE.PerspectiveCamera(70, 1, 0.1, 100);
@@ -237,7 +242,13 @@ const paintingDataJson = JSON.stringify(paintingData);
 
   // Renderer
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.25));
+  renderer.outputColorSpace = THREE.SRGBColorSpace;
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  renderer.toneMappingExposure = 1.05;
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = THREE.PCFShadowMap;
+  const maxAnisotropy = Math.min(renderer.capabilities.getMaxAnisotropy(), 8);
 
   function resize() {
     const w = window.innerWidth;
@@ -250,46 +261,379 @@ const paintingDataJson = JSON.stringify(paintingData);
   window.addEventListener('resize', resize);
 
   // Lighting
-  const ambientLight = new THREE.AmbientLight(0xffffff, 0.9);
-  scene.add(ambientLight);
+  const hemisphereLight = new THREE.HemisphereLight(0xf3eee3, 0x2b2a28, 0.55);
+  scene.add(hemisphereLight);
 
-  const dirLight = new THREE.DirectionalLight(0xffffff, 0.3);
-  dirLight.position.set(5, 10, 5);
-  scene.add(dirLight);
+  const fillLight = new THREE.DirectionalLight(0xcdd8e5, 1.35);
+  fillLight.position.set(8, 11, 6);
+  fillLight.castShadow = true;
+  fillLight.shadow.mapSize.set(1024, 1024);
+  fillLight.shadow.camera.left = -22;
+  fillLight.shadow.camera.right = 22;
+  fillLight.shadow.camera.top = 22;
+  fillLight.shadow.camera.bottom = -22;
+  fillLight.shadow.camera.near = 1;
+  fillLight.shadow.camera.far = 32;
+  fillLight.shadow.bias = -0.00018;
+  fillLight.shadow.normalBias = 0.025;
+  scene.add(fillLight);
+
+  const backLight = new THREE.DirectionalLight(0xfff2d8, 0.42);
+  backLight.position.set(-10, 7, -6);
+  scene.add(backLight);
 
   // Room height
   const H = 7;
 
-  // Materials
-  const floorMat = new THREE.MeshBasicMaterial({ color: 0xd5d5d5, side: THREE.DoubleSide });
-  const ceilingMat = new THREE.MeshBasicMaterial({ color: 0xeeeeee, side: THREE.DoubleSide });
-  const wallMat = new THREE.MeshBasicMaterial({ color: 0xfafafa, side: THREE.DoubleSide });
+  function canvasTexture(
+    size: number,
+    draw: (ctx: CanvasRenderingContext2D, size: number) => void
+  ) {
+    const canvas = document.createElement('canvas');
+    canvas.width = size;
+    canvas.height = size;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) throw new Error('Unable to create texture context');
+    draw(ctx, size);
+    const texture = new THREE.CanvasTexture(canvas);
+    texture.colorSpace = THREE.SRGBColorSpace;
+    texture.wrapS = THREE.RepeatWrapping;
+    texture.wrapT = THREE.RepeatWrapping;
+    texture.anisotropy = maxAnisotropy;
+    return texture;
+  }
+
+  function monochromeTexture(
+    size: number,
+    draw: (ctx: CanvasRenderingContext2D, size: number) => void
+  ) {
+    const texture = canvasTexture(size, draw);
+    texture.colorSpace = THREE.NoColorSpace;
+    return texture;
+  }
+
+  function fillNoise(
+    ctx: CanvasRenderingContext2D,
+    size: number,
+    count: number,
+    gray: [number, number],
+    alpha: [number, number],
+    maxRadius: number
+  ) {
+    for (let i = 0; i < count; i += 1) {
+      const x = Math.random() * size;
+      const y = Math.random() * size;
+      const radius = Math.random() * maxRadius + 0.35;
+      const tone = Math.round(gray[0] + Math.random() * (gray[1] - gray[0]));
+      ctx.fillStyle = `rgba(${tone}, ${tone}, ${tone}, ${alpha[0] + Math.random() * (alpha[1] - alpha[0])})`;
+      ctx.beginPath();
+      ctx.arc(x, y, radius, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+
+  interface MaterialRecipe {
+    map: THREE.Texture;
+    roughnessMap?: THREE.Texture;
+    bumpMap?: THREE.Texture;
+    color?: number;
+    roughness: number;
+    metalness: number;
+    bumpScale?: number;
+    side?: THREE.Side;
+  }
+
+  function buildMaterial(recipe: MaterialRecipe) {
+    return new THREE.MeshStandardMaterial({
+      color: recipe.color ?? 0xffffff,
+      map: recipe.map,
+      roughnessMap: recipe.roughnessMap,
+      bumpMap: recipe.bumpMap,
+      roughness: recipe.roughness,
+      metalness: recipe.metalness,
+      bumpScale: recipe.bumpScale ?? 0,
+      side: recipe.side,
+    });
+  }
+
+  const floorColorTexture = canvasTexture(512, (ctx, size) => {
+    const gradient = ctx.createLinearGradient(0, 0, size, size);
+    gradient.addColorStop(0, '#4e5358');
+    gradient.addColorStop(1, '#34383c');
+    ctx.fillStyle = gradient;
+    ctx.fillRect(0, 0, size, size);
+    fillNoise(ctx, size, 4200, [58, 112], [0.03, 0.1], 1.4);
+    ctx.strokeStyle = 'rgba(255,255,255,0.08)';
+    ctx.lineWidth = size * 0.0035;
+    for (let i = 1; i < 4; i += 1) {
+      const offset = (size / 4) * i;
+      ctx.beginPath();
+      ctx.moveTo(offset, 0);
+      ctx.lineTo(offset, size);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(0, offset);
+      ctx.lineTo(size, offset);
+      ctx.stroke();
+    }
+  });
+
+  const floorRoughnessTexture = monochromeTexture(512, (ctx, size) => {
+    ctx.fillStyle = '#d7d7d7';
+    ctx.fillRect(0, 0, size, size);
+    fillNoise(ctx, size, 5000, [140, 245], [0.02, 0.08], 1.2);
+  });
+
+  const floorBumpTexture = monochromeTexture(512, (ctx, size) => {
+    ctx.fillStyle = '#7b7b7b';
+    ctx.fillRect(0, 0, size, size);
+    fillNoise(ctx, size, 5400, [110, 170], [0.03, 0.12], 1.1);
+    ctx.strokeStyle = 'rgba(220,220,220,0.18)';
+    ctx.lineWidth = size * 0.0025;
+    for (let i = 1; i < 4; i += 1) {
+      const offset = (size / 4) * i;
+      ctx.beginPath();
+      ctx.moveTo(offset, 0);
+      ctx.lineTo(offset, size);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(0, offset);
+      ctx.lineTo(size, offset);
+      ctx.stroke();
+    }
+  });
+
+  const wallColorTexture = canvasTexture(512, (ctx, size) => {
+    const gradient = ctx.createLinearGradient(0, 0, size, 0);
+    gradient.addColorStop(0, '#d2cec5');
+    gradient.addColorStop(1, '#c7c2b7');
+    ctx.fillStyle = gradient;
+    ctx.fillRect(0, 0, size, size);
+    fillNoise(ctx, size, 7600, [180, 230], [0.015, 0.06], 1.8);
+    const grime = ctx.createLinearGradient(0, size, 0, size * 0.68);
+    grime.addColorStop(0, 'rgba(94, 84, 68, 0.18)');
+    grime.addColorStop(1, 'rgba(94, 84, 68, 0)');
+    ctx.fillStyle = grime;
+    ctx.fillRect(0, 0, size, size);
+  });
+
+  const wallRoughnessTexture = monochromeTexture(512, (ctx, size) => {
+    ctx.fillStyle = '#ededed';
+    ctx.fillRect(0, 0, size, size);
+    fillNoise(ctx, size, 7000, [150, 250], [0.02, 0.08], 1.4);
+  });
+
+  const wallBumpTexture = monochromeTexture(512, (ctx, size) => {
+    ctx.fillStyle = '#838383';
+    ctx.fillRect(0, 0, size, size);
+    fillNoise(ctx, size, 8600, [112, 148], [0.025, 0.08], 1.2);
+  });
+
+  const ceilingColorTexture = canvasTexture(512, (ctx, size) => {
+    const gradient = ctx.createLinearGradient(0, 0, 0, size);
+    gradient.addColorStop(0, '#52565a');
+    gradient.addColorStop(1, '#3a3d41');
+    ctx.fillStyle = gradient;
+    ctx.fillRect(0, 0, size, size);
+    fillNoise(ctx, size, 3400, [70, 118], [0.02, 0.08], 1.2);
+  });
+
+  const ceilingRoughnessTexture = monochromeTexture(512, (ctx, size) => {
+    ctx.fillStyle = '#f1f1f1';
+    ctx.fillRect(0, 0, size, size);
+    fillNoise(ctx, size, 2800, [160, 255], [0.02, 0.06], 1.4);
+  });
+
+  const ceilingBumpTexture = monochromeTexture(512, (ctx, size) => {
+    ctx.fillStyle = '#7c7c7c';
+    ctx.fillRect(0, 0, size, size);
+    fillNoise(ctx, size, 3000, [116, 148], [0.02, 0.08], 1.1);
+  });
+
+  const frameColorTexture = canvasTexture(512, (ctx, size) => {
+    const gradient = ctx.createLinearGradient(0, 0, size, size * 0.2);
+    gradient.addColorStop(0, '#33271f');
+    gradient.addColorStop(0.5, '#251b16');
+    gradient.addColorStop(1, '#160f0d');
+    ctx.fillStyle = gradient;
+    ctx.fillRect(0, 0, size, size);
+    for (let i = 0; i < 220; i += 1) {
+      const y = (i / 220) * size;
+      const wobble = Math.sin(i * 0.35) * size * 0.01;
+      ctx.strokeStyle = `rgba(106, 80, 59, ${0.08 + Math.random() * 0.08})`;
+      ctx.lineWidth = 1 + Math.random() * 2;
+      ctx.beginPath();
+      ctx.moveTo(0, y + wobble);
+      ctx.bezierCurveTo(size * 0.3, y + wobble + 4, size * 0.7, y + wobble - 4, size, y + wobble);
+      ctx.stroke();
+    }
+    fillNoise(ctx, size, 1800, [40, 90], [0.03, 0.12], 1.1);
+  });
+
+  const frameRoughnessTexture = monochromeTexture(512, (ctx, size) => {
+    ctx.fillStyle = '#8b8b8b';
+    ctx.fillRect(0, 0, size, size);
+    fillNoise(ctx, size, 3600, [70, 180], [0.025, 0.12], 1.2);
+  });
+
+  const frameBumpTexture = monochromeTexture(512, (ctx, size) => {
+    ctx.fillStyle = '#7c7c7c';
+    ctx.fillRect(0, 0, size, size);
+    for (let i = 0; i < 260; i += 1) {
+      const y = (i / 260) * size;
+      const wobble = Math.cos(i * 0.23) * size * 0.005;
+      ctx.strokeStyle = `rgba(150, 150, 150, ${0.03 + Math.random() * 0.06})`;
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(0, y + wobble);
+      ctx.lineTo(size, y - wobble);
+      ctx.stroke();
+    }
+  });
+
+  const floorRecipe: MaterialRecipe = {
+    map: floorColorTexture,
+    roughnessMap: floorRoughnessTexture,
+    bumpMap: floorBumpTexture,
+    roughness: 0.64,
+    metalness: 0.04,
+    bumpScale: 0.045,
+    side: THREE.DoubleSide,
+  };
+
+  const ceilingRecipe: MaterialRecipe = {
+    map: ceilingColorTexture,
+    roughnessMap: ceilingRoughnessTexture,
+    bumpMap: ceilingBumpTexture,
+    roughness: 0.92,
+    metalness: 0.02,
+    bumpScale: 0.018,
+    side: THREE.DoubleSide,
+  };
+
+  const wallRecipe: MaterialRecipe = {
+    map: wallColorTexture,
+    roughnessMap: wallRoughnessTexture,
+    bumpMap: wallBumpTexture,
+    roughness: 0.94,
+    metalness: 0.01,
+    bumpScale: 0.03,
+  };
+
+  const trimRecipe: MaterialRecipe = {
+    map: wallColorTexture,
+    roughnessMap: wallRoughnessTexture,
+    bumpMap: wallBumpTexture,
+    color: 0xbdb5a8,
+    roughness: 0.88,
+    metalness: 0.01,
+    bumpScale: 0.02,
+  };
+
+  const frameRecipe: MaterialRecipe = {
+    map: frameColorTexture,
+    roughnessMap: frameRoughnessTexture,
+    bumpMap: frameBumpTexture,
+    roughness: 0.62,
+    metalness: 0.08,
+    bumpScale: 0.03,
+  };
+
+  const trackMaterial = new THREE.MeshStandardMaterial({
+    color: 0x26282b,
+    roughness: 0.48,
+    metalness: 0.72,
+  });
+
+  const backPanelMaterial = new THREE.MeshStandardMaterial({
+    color: 0x141212,
+    roughness: 0.86,
+    metalness: 0.06,
+  });
+
+  floorRecipe.map.repeat.set(4, 4);
+  floorRecipe.roughnessMap?.repeat.set(4, 4);
+  floorRecipe.bumpMap?.repeat.set(4, 4);
+  ceilingRecipe.map.repeat.set(3, 3);
+  ceilingRecipe.roughnessMap?.repeat.set(3, 3);
+  ceilingRecipe.bumpMap?.repeat.set(3, 3);
+  wallRecipe.map.repeat.set(3, 2);
+  wallRecipe.roughnessMap?.repeat.set(3, 2);
+  wallRecipe.bumpMap?.repeat.set(3, 2);
+  trimRecipe.map.repeat.set(3, 1);
+  trimRecipe.roughnessMap?.repeat.set(3, 1);
+  trimRecipe.bumpMap?.repeat.set(3, 1);
+  frameRecipe.map.repeat.set(2, 2);
+  frameRecipe.roughnessMap?.repeat.set(2, 2);
+  frameRecipe.bumpMap?.repeat.set(2, 2);
+
+  const floorMaterial = buildMaterial(floorRecipe);
+  const ceilingMaterial = buildMaterial(ceilingRecipe);
+  const wallMaterial = buildMaterial(wallRecipe);
+  const trimMaterial = buildMaterial(trimRecipe);
+  const frameMaterial = buildMaterial(frameRecipe);
+  trimMaterial.polygonOffset = true;
+  trimMaterial.polygonOffsetFactor = -1;
+  trimMaterial.polygonOffsetUnits = -1;
 
   // Helper functions
   function addFloor(x: number, z: number, w: number, d: number) {
-    const mesh = new THREE.Mesh(new THREE.PlaneGeometry(w, d), floorMat);
+    const mesh = new THREE.Mesh(
+      new THREE.PlaneGeometry(w, d),
+      floorMaterial
+    );
     mesh.rotation.x = -Math.PI / 2;
     mesh.position.set(x, 0, z);
+    mesh.receiveShadow = true;
     scene.add(mesh);
   }
 
   function addCeiling(x: number, z: number, w: number, d: number) {
-    const mesh = new THREE.Mesh(new THREE.PlaneGeometry(w, d), ceilingMat);
+    const mesh = new THREE.Mesh(
+      new THREE.PlaneGeometry(w, d),
+      ceilingMaterial
+    );
     mesh.rotation.x = Math.PI / 2;
     mesh.position.set(x, H, z);
     scene.add(mesh);
   }
 
   const WALL_THICKNESS = 0.2;
+  const BASEBOARD_HEIGHT = 0.18;
+  const BASEBOARD_DEPTH = 0.12;
+  const CROWN_HEIGHT = 0.14;
+  const CROWN_DEPTH = 0.12;
+  const TRIM_CLEARANCE = 0.02;
+  const TRIM_END_INSET = 0.06;
 
   function addWall(x: number, z: number, w: number, rotY: number) {
     const mesh = new THREE.Mesh(
       new THREE.BoxGeometry(w, H, WALL_THICKNESS),
-      wallMat
+      wallMaterial
     );
     mesh.position.set(x, H / 2, z);
     mesh.rotation.y = rotY;
+    mesh.receiveShadow = true;
     scene.add(mesh);
+
+    const trimLength = Math.max(w - TRIM_END_INSET * 2, 0.2);
+
+    const baseboard = new THREE.Mesh(
+      new THREE.BoxGeometry(trimLength, BASEBOARD_HEIGHT, BASEBOARD_DEPTH),
+      trimMaterial
+    );
+    baseboard.position.set(x, BASEBOARD_HEIGHT / 2 + TRIM_CLEARANCE, z);
+    baseboard.rotation.y = rotY;
+    scene.add(baseboard);
+
+    const crown = new THREE.Mesh(
+      new THREE.BoxGeometry(trimLength, CROWN_HEIGHT, CROWN_DEPTH),
+      trimMaterial
+    );
+    crown.position.set(x, H - CROWN_HEIGHT / 2 - TRIM_CLEARANCE, z);
+    crown.rotation.y = rotY;
+    scene.add(crown);
+
     wallColliders.push(createWallCollider(x, z, w, rotY));
   }
 
@@ -324,6 +668,40 @@ const paintingDataJson = JSON.stringify(paintingData);
   }
 
   const PLAYER_RADIUS = 0.3;
+
+  function addLightTrack(
+    x: number,
+    z: number,
+    length: number,
+    rotY: number,
+    targetPoints: Array<{ x: number; y: number; z: number }>
+  ) {
+    const track = new THREE.Mesh(
+      new THREE.BoxGeometry(length, 0.08, 0.12),
+      trackMaterial
+    );
+    track.position.set(x, H - 0.35, z);
+    track.rotation.y = rotY;
+    scene.add(track);
+
+    targetPoints.forEach((targetPoint, index) => {
+      const t = targetPoints.length === 1 ? 0.5 : index / (targetPoints.length - 1);
+      const localOffset = (t - 0.5) * (length - 0.8);
+      const cos = Math.cos(rotY);
+      const sin = Math.sin(rotY);
+      const lightX = x + localOffset * cos;
+      const lightZ = z + localOffset * sin;
+
+      const spot = new THREE.SpotLight(0xfff1dc, 22, 16, 0.52, 0.78, 1.35);
+      spot.position.set(lightX, H - 0.55, lightZ);
+
+      const target = new THREE.Object3D();
+      target.position.set(targetPoint.x, targetPoint.y, targetPoint.z);
+      scene.add(target);
+      spot.target = target;
+      scene.add(spot);
+    });
+  }
 
   function checkWallCollision(px: number, pz: number): boolean {
     for (const wall of wallColliders) {
@@ -424,6 +802,31 @@ const paintingDataJson = JSON.stringify(paintingData);
   addWall(rcX, rcZ + rcD/2, rcW, Math.PI);
   addWall(rcX + rcW/2, rcZ, rcD, -Math.PI/2);
 
+  addLightTrack(0, 8.5, 8.4, 0, [
+    { x: -4.2, y: 3.1, z: 11.6 },
+    { x: 0, y: 3.1, z: 11.6 },
+    { x: 4.2, y: 3.1, z: 11.6 },
+  ]);
+  addLightTrack(0, -8, 10.5, 0, [
+    { x: 0, y: 2.8, z: -2.8 },
+    { x: 0, y: 2.8, z: -13.4 },
+  ]);
+  addLightTrack(0, -20, 5.2, 0, [
+    { x: -3.7, y: 3.1, z: -20 },
+    { x: 3.7, y: 3.1, z: -20 },
+  ]);
+  addLightTrack(0, -28, 5.2, 0, [
+    { x: 0, y: 3.2, z: -31.7 },
+  ]);
+  addLightTrack(-7, -8, 5.4, Math.PI / 2, [
+    { x: -11.6, y: 3.1, z: -8 },
+    { x: -7, y: 3.2, z: -11.6 },
+  ]);
+  addLightTrack(7, -8, 5.4, -Math.PI / 2, [
+    { x: 11.6, y: 3.1, z: -8 },
+    { x: 7, y: 3.2, z: -11.6 },
+  ]);
+
   // =====================
   // PAINTINGS FROM WORK COLLECTION
   // =====================
@@ -449,11 +852,17 @@ const paintingDataJson = JSON.stringify(paintingData);
   ) {
     const group = new THREE.Group();
 
-    const frameThickness = 0.06;
-    const frameDepth = 0.04;
+    const shortestSide = Math.min(width, height);
+    const frameThickness = Math.min(Math.max(shortestSide * 0.1, 0.14), 0.26);
+    const frameDepth = Math.max(frameThickness * 0.72, 0.1);
+    const lipThickness = frameThickness * 0.38;
+    const lipDepth = frameDepth * 0.42;
+    const innerWidth = width - lipThickness * 0.8;
+    const innerHeight = height - lipThickness * 0.8;
     const normalSign = facing === "negative" ? -1 : 1;
-    const artworkDepth = (WALL_THICKNESS / 2 + frameDepth / 2 + 0.002) * normalSign;
-    const frameMat = new THREE.MeshBasicMaterial({ color: 0x1a1a1a });
+    const shadowGap = 0.03;
+    const artworkDepth = (WALL_THICKNESS / 2 + frameDepth / 2 + shadowGap) * normalSign;
+    const frameMat = frameMaterial;
 
     const frameTop = new THREE.Mesh(
       new THREE.BoxGeometry(width + frameThickness * 2, frameThickness, frameDepth),
@@ -483,19 +892,58 @@ const paintingDataJson = JSON.stringify(paintingData);
     frameRight.position.x = width / 2 + frameThickness / 2;
     frameRight.position.z = artworkDepth;
 
+    const lipTop = new THREE.Mesh(
+      new THREE.BoxGeometry(innerWidth + lipThickness * 2, lipThickness, lipDepth),
+      frameMat
+    );
+    lipTop.position.y = innerHeight / 2 + lipThickness / 2;
+    lipTop.position.z = artworkDepth + (frameDepth - lipDepth) * 0.2 * normalSign;
+
+    const lipBottom = new THREE.Mesh(
+      new THREE.BoxGeometry(innerWidth + lipThickness * 2, lipThickness, lipDepth),
+      frameMat
+    );
+    lipBottom.position.y = -innerHeight / 2 - lipThickness / 2;
+    lipBottom.position.z = lipTop.position.z;
+
+    const lipLeft = new THREE.Mesh(
+      new THREE.BoxGeometry(lipThickness, innerHeight, lipDepth),
+      frameMat
+    );
+    lipLeft.position.x = -innerWidth / 2 - lipThickness / 2;
+    lipLeft.position.z = lipTop.position.z;
+
+    const lipRight = new THREE.Mesh(
+      new THREE.BoxGeometry(lipThickness, innerHeight, lipDepth),
+      frameMat
+    );
+    lipRight.position.x = innerWidth / 2 + lipThickness / 2;
+    lipRight.position.z = lipTop.position.z;
+
+    const backPanel = new THREE.Mesh(
+      new THREE.BoxGeometry(width, height, Math.max(frameDepth * 0.22, 0.018)),
+      backPanelMaterial
+    );
+    backPanel.position.z = artworkDepth - frameDepth * 0.18 * normalSign;
+
     const accentColor = tagToColor(tags);
-    const canvasMat = new THREE.MeshBasicMaterial({ color: accentColor, side: THREE.DoubleSide });
+    const canvasMat = new THREE.MeshStandardMaterial({
+      color: accentColor,
+      roughness: 0.92,
+      metalness: 0.02,
+      side: THREE.DoubleSide,
+    });
     const canvasMesh = new THREE.Mesh(
       new THREE.PlaneGeometry(width, height),
       canvasMat
     );
-    canvasMesh.position.z = artworkDepth + 0.001 * normalSign;
-
+    canvasMesh.position.z = artworkDepth + (frameDepth * 0.14 + 0.004) * normalSign;
     if (imageSrc) {
       textureLoader.load(
         imageSrc,
         (texture) => {
           texture.colorSpace = THREE.SRGBColorSpace;
+          texture.anisotropy = maxAnisotropy;
           canvasMat.map = texture;
           canvasMat.color.set(0xffffff);
           canvasMat.needsUpdate = true;
@@ -507,7 +955,20 @@ const paintingDataJson = JSON.stringify(paintingData);
       );
     }
 
-    group.add(frameTop, frameBottom, frameLeft, frameRight, canvasMesh);
+    [
+      frameTop,
+      frameBottom,
+      frameLeft,
+      frameRight,
+      lipTop,
+      lipBottom,
+      lipLeft,
+      lipRight,
+      backPanel,
+      canvasMesh,
+    ].forEach((mesh) => {
+      group.add(mesh);
+    });
 
     group.position.set(x, y, z);
     group.rotation.y = rotY;
