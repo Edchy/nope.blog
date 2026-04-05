@@ -3,10 +3,12 @@ import BaseLayout from "../layouts/BaseLayout.astro";
 import { getCollection } from "astro:content";
 
 const workItems = (await getCollection("work")).map((item) => ({
-  id: item.id,
+  id: item.id.replace(/\/index$/, ""),
   title: item.data.title,
   description: item.data.description ?? "",
   image: item.data.image ?? "",
+  images: item.data.images ?? [],
+  video: item.data.video ?? "",
   effort: item.data.effort ?? 2,
   tags: item.data.tags ?? [],
 }));
@@ -96,6 +98,7 @@ regularItems.forEach((item, index) => {
 });
 
 type DisplayKind = "wall-panel" | "wall-monitor" | "crt-stack";
+type DisplayMediaKind = "image" | "slideshow" | "video";
 
 function getDisplayKind(room: string, index: number): DisplayKind {
   if (room === "main-hall" || room === "room-d") return "wall-panel";
@@ -103,9 +106,37 @@ function getDisplayKind(room: string, index: number): DisplayKind {
   return index % 2 === 0 ? "crt-stack" : "wall-monitor";
 }
 
+function getDisplayMedia(item: typeof workItems[number]) {
+  if (item.video) {
+    return {
+      mediaKind: "video" as const,
+      image: item.image || item.images[0] || "",
+      images: item.images,
+      video: item.video,
+    };
+  }
+
+  if (item.images.length > 0) {
+    return {
+      mediaKind: "slideshow" as const,
+      image: item.image || item.images[0] || "",
+      images: item.images,
+      video: "",
+    };
+  }
+
+  return {
+    mediaKind: "image" as const,
+    image: item.image,
+    images: item.image ? [item.image] : [],
+    video: "",
+  };
+}
+
 const displayData = assignedItems.map(({ item, slot, cycleIndex = 0 }, index) => {
   const baseSize = effortSizes[item.effort as keyof typeof effortSizes] ?? effortSizes[2];
   const kind = getDisplayKind(slot.room, index);
+  const media = getDisplayMedia(item);
   const placement = offsetAlongWall(slot, cycleIndex);
   const repeatScale = placement.scale;
   const size =
@@ -123,7 +154,10 @@ const displayData = assignedItems.map(({ item, slot, cycleIndex = 0 }, index) =>
   return {
     title: item.title,
     description: item.description,
-    image: item.image,
+    image: media.image,
+    images: media.images,
+    video: media.video,
+    mediaKind: media.mediaKind,
     effort: item.effort,
     tags: item.tags,
     kind,
@@ -281,6 +315,7 @@ const displayDataJson = JSON.stringify(displayData);
 
   type WallFacing = 'positive' | 'negative';
   type DisplayKind = 'wall-panel' | 'wall-monitor' | 'crt-stack';
+  type DisplayMediaKind = 'image' | 'slideshow' | 'video';
 
   function init() {
   const displayData = JSON.parse(document.getElementById('gallery-data')?.textContent || '[]');
@@ -920,13 +955,27 @@ const displayDataJson = JSON.stringify(displayData);
   // =====================
   interface DisplayMarker {
     position: THREE.Vector3;
+    labelPosition: THREE.Vector3;
     title: string;
     desc: string;
     accent: string;
     meta: string;
   }
 
+  interface AnimatedScreen {
+    kind: DisplayMediaKind;
+    pos: THREE.Vector3;
+    material: THREE.MeshStandardMaterial;
+    textures?: THREE.Texture[];
+    currentIndex?: number;
+    lastSwapAt?: number;
+    video?: HTMLVideoElement;
+    videoTexture?: THREE.VideoTexture;
+    isPlaying?: boolean;
+  }
+
   const displays: DisplayMarker[] = [];
+  const animatedScreens: AnimatedScreen[] = [];
   const textureLoader = new THREE.TextureLoader();
   textureLoader.setCrossOrigin('anonymous');
 
@@ -939,7 +988,36 @@ const displayDataJson = JSON.stringify(displayData);
     };
   }
 
-  function createScreenMaterial(accentColor: string, imageSrc: string, title: string) {
+  function loadTexture(url: string, onLoad: (texture: THREE.Texture) => void, onError?: () => void) {
+    textureLoader.load(
+      url,
+      (texture) => {
+        texture.colorSpace = THREE.SRGBColorSpace;
+        texture.anisotropy = maxAnisotropy;
+        onLoad(texture);
+      },
+      undefined,
+      () => {
+        onError?.();
+      }
+    );
+  }
+
+  function contentMeta(kind: DisplayMediaKind) {
+    if (kind === 'video') return 'Loop Video';
+    if (kind === 'slideshow') return 'Image Sequence';
+    return 'Still Image';
+  }
+
+  function createScreenMaterial(
+    accentColor: string,
+    mediaKind: DisplayMediaKind,
+    imageSrc: string,
+    imageSources: string[],
+    videoSrc: string,
+    title: string,
+    position: THREE.Vector3
+  ) {
     const material = new THREE.MeshStandardMaterial({
       color: imageSrc ? 0xffffff : accentColor,
       emissive: new THREE.Color(accentColor).multiplyScalar(imageSrc ? 0.16 : 0.36),
@@ -948,18 +1026,76 @@ const displayDataJson = JSON.stringify(displayData);
       side: THREE.DoubleSide,
     });
 
+    if (mediaKind === 'video' && videoSrc) {
+      const video = document.createElement('video');
+      video.src = videoSrc;
+      video.muted = true;
+      video.loop = true;
+      video.playsInline = true;
+      video.preload = 'metadata';
+      video.crossOrigin = 'anonymous';
+
+      const videoTexture = new THREE.VideoTexture(video);
+      videoTexture.colorSpace = THREE.SRGBColorSpace;
+      videoTexture.minFilter = THREE.LinearFilter;
+      videoTexture.magFilter = THREE.LinearFilter;
+      material.map = videoTexture;
+      material.color.set(0xffffff);
+      material.needsUpdate = true;
+
+      animatedScreens.push({
+        kind: 'video',
+        pos: position.clone(),
+        material,
+        video,
+        videoTexture,
+        isPlaying: false,
+      });
+
+      return material;
+    }
+
+    if (mediaKind === 'slideshow' && imageSources.length > 0) {
+      const textures: THREE.Texture[] = [];
+      imageSources.forEach((source, index) => {
+        loadTexture(
+          source,
+          (texture) => {
+            textures[index] = texture;
+            if (!material.map) {
+              material.map = texture;
+              material.color.set(0xffffff);
+              material.needsUpdate = true;
+            }
+          },
+          () => {
+            console.error(`Failed to load gallery slideshow image for "${title}"`);
+          }
+        );
+      });
+
+      animatedScreens.push({
+        kind: 'slideshow',
+        pos: position.clone(),
+        material,
+        textures,
+        currentIndex: 0,
+        lastSwapAt: performance.now(),
+      });
+
+      return material;
+    }
+
     if (imageSrc) {
-      textureLoader.load(
+      loadTexture(
         imageSrc,
         (texture) => {
-          texture.colorSpace = THREE.SRGBColorSpace;
-          texture.anisotropy = maxAnisotropy;
           material.map = texture;
+          material.color.set(0xffffff);
           material.needsUpdate = true;
         },
-        undefined,
-        (error) => {
-          console.error(`Failed to load gallery image for "${title}"`, error);
+        () => {
+          console.error(`Failed to load gallery image for "${title}"`);
           material.color.set(accentColor);
           material.needsUpdate = true;
         }
@@ -969,10 +1105,13 @@ const displayDataJson = JSON.stringify(displayData);
     return material;
   }
 
-  function displayMeta(kind: DisplayKind) {
-    if (kind === 'wall-panel') return 'Wall Panel';
-    if (kind === 'wall-monitor') return 'Studio Monitor';
-    return 'CRT Installation';
+  function displayMeta(kind: DisplayKind, mediaKind: DisplayMediaKind) {
+    const hardware = kind === 'wall-panel'
+      ? 'Wall Panel'
+      : kind === 'wall-monitor'
+        ? 'Studio Monitor'
+        : 'CRT Installation';
+    return `${hardware} · ${contentMeta(mediaKind)}`;
   }
 
   function wiringSeed(title: string) {
@@ -1066,7 +1205,10 @@ const displayDataJson = JSON.stringify(displayData);
     height: number,
     title: string,
     desc: string,
+    mediaKind: DisplayMediaKind,
     imageSrc: string,
+    imageSources: string[],
+    videoSrc: string,
     tags: string[],
     kind: 'wall-panel' | 'wall-monitor',
     facing: WallFacing = 'positive'
@@ -1080,7 +1222,16 @@ const displayDataJson = JSON.stringify(displayData);
     const shellHeight = height + bezel * 1.25;
     const mountDepth = WALL_THICKNESS / 2 + bodyDepth / 2 + 0.035;
     const faceDepth = mountDepth + bodyDepth / 2;
-    const screenMat = createScreenMaterial(accentColor, imageSrc, title);
+    const displayPosition = new THREE.Vector3(x, y, z);
+    const screenMat = createScreenMaterial(
+      accentColor,
+      mediaKind,
+      imageSrc,
+      imageSources,
+      videoSrc,
+      title,
+      displayPosition
+    );
 
     const shell = new THREE.Mesh(
       new THREE.BoxGeometry(shellWidth, shellHeight, bodyDepth),
@@ -1144,12 +1295,20 @@ const displayDataJson = JSON.stringify(displayData);
     scene.add(group);
 
     const markerPos = localOffsetToWorld(x, z, rotY, 0, (faceDepth + 0.16) * normalSign);
+    const labelAnchor = localOffsetToWorld(
+      x,
+      z,
+      rotY,
+      shellWidth / 2 + 0.95,
+      (faceDepth + 0.12) * normalSign
+    );
     displays.push({
       position: new THREE.Vector3(markerPos.x, y, markerPos.z),
+      labelPosition: new THREE.Vector3(labelAnchor.x, y + 0.08, labelAnchor.z),
       title,
       desc,
       accent: accentColor,
-      meta: displayMeta(kind),
+      meta: displayMeta(kind, mediaKind),
     });
   }
 
@@ -1161,7 +1320,10 @@ const displayDataJson = JSON.stringify(displayData);
     height: number,
     title: string,
     desc: string,
+    mediaKind: DisplayMediaKind,
     imageSrc: string,
+    imageSources: string[],
+    videoSrc: string,
     tags: string[],
     facing: WallFacing = 'positive'
   ) {
@@ -1177,7 +1339,16 @@ const displayDataJson = JSON.stringify(displayData);
     const frontOffset = WALL_THICKNESS / 2 + tvDepth / 2 + 0.74;
     const tvCenterY = stoolHeight + tvHeight / 2 + 0.08;
     const screenInset = tvDepth / 2 + 0.006;
-    const screenMat = createScreenMaterial(accentColor, imageSrc, title);
+    const displayPosition = new THREE.Vector3(x, tvCenterY, z);
+    const screenMat = createScreenMaterial(
+      accentColor,
+      mediaKind,
+      imageSrc,
+      imageSources,
+      videoSrc,
+      title,
+      displayPosition
+    );
 
     const stoolTop = new THREE.Mesh(
       new THREE.BoxGeometry(stoolTopWidth, 0.08, stoolTopDepth),
@@ -1256,12 +1427,20 @@ const displayDataJson = JSON.stringify(displayData);
     );
 
     const markerPos = localOffsetToWorld(x, z, rotY, 0, (frontOffset + tvDepth / 2 + 0.16) * normalSign);
+    const labelAnchor = localOffsetToWorld(
+      x,
+      z,
+      rotY,
+      tvWidth / 2 + 1.05,
+      (frontOffset + tvDepth / 2 - 0.02) * normalSign
+    );
     displays.push({
       position: new THREE.Vector3(markerPos.x, tvCenterY, markerPos.z),
+      labelPosition: new THREE.Vector3(labelAnchor.x, tvCenterY + 0.04, labelAnchor.z),
       title,
       desc,
       accent: accentColor,
-      meta: displayMeta('crt-stack'),
+      meta: displayMeta('crt-stack', mediaKind),
     });
   }
 
@@ -1285,7 +1464,10 @@ const displayDataJson = JSON.stringify(displayData);
   const data = displayData as Array<{
     title: string;
     description: string;
+    mediaKind: DisplayMediaKind;
     image: string;
+    images: string[];
+    video: string;
     effort: number;
     tags: string[];
     kind: DisplayKind;
@@ -1308,7 +1490,10 @@ const displayDataJson = JSON.stringify(displayData);
         item.height,
         item.title,
         item.description,
+        item.mediaKind,
         item.image,
+        item.images,
+        item.video,
         item.tags,
         item.facing
       );
@@ -1325,7 +1510,10 @@ const displayDataJson = JSON.stringify(displayData);
       item.height,
       item.title,
       item.description,
+      item.mediaKind,
       item.image,
+      item.images,
+      item.video,
       item.tags,
       item.kind,
       item.facing
@@ -1346,7 +1534,7 @@ const displayDataJson = JSON.stringify(displayData);
       <span class="display-label-desc">${display.desc}</span>
     `;
     labelsContainer.appendChild(el);
-    labelEls.push({ el, pos: display.position.clone() });
+    labelEls.push({ el, pos: display.labelPosition.clone() });
   });
 
   // Controls
@@ -1373,6 +1561,12 @@ const displayDataJson = JSON.stringify(displayData);
     overlay.classList.remove('hidden');
     labelsContainer.classList.remove('active');
     labelEls.forEach(({ el }) => el.classList.remove('visible'));
+    animatedScreens.forEach((screen) => {
+      if (screen.kind === 'video' && screen.video) {
+        screen.video.pause();
+        screen.isPlaying = false;
+      }
+    });
   });
 
   // WASD movement
@@ -1454,6 +1648,7 @@ const displayDataJson = JSON.stringify(displayData);
     const vw = window.innerWidth;
     const vh = window.innerHeight;
     const showDist = 5;
+    const activeMediaDist = 7;
 
     labelEls.forEach(({ el, pos }) => {
       const dist = camera.position.distanceTo(pos);
@@ -1471,6 +1666,41 @@ const displayDataJson = JSON.stringify(displayData);
       }
     });
 
+    animatedScreens.forEach((screen) => {
+      const dist = camera.position.distanceTo(screen.pos);
+
+      if (screen.kind === 'slideshow' && screen.textures && screen.textures.length > 1) {
+        if (dist < activeMediaDist && time - (screen.lastSwapAt ?? 0) > 3200) {
+          let nextIndex = ((screen.currentIndex ?? 0) + 1) % screen.textures.length;
+          let guard = 0;
+          while (!screen.textures[nextIndex] && guard < screen.textures.length) {
+            nextIndex = (nextIndex + 1) % screen.textures.length;
+            guard += 1;
+          }
+          if (screen.textures[nextIndex]) {
+            screen.material.map = screen.textures[nextIndex];
+            screen.material.needsUpdate = true;
+            screen.currentIndex = nextIndex;
+            screen.lastSwapAt = time;
+          }
+        }
+      }
+
+      if (screen.kind === 'video' && screen.video) {
+        const shouldPlay = controls.isLocked && dist < activeMediaDist;
+        if (shouldPlay && !screen.isPlaying) {
+          screen.video.play().then(() => {
+            screen.isPlaying = true;
+          }).catch(() => {
+            screen.isPlaying = false;
+          });
+        } else if (!shouldPlay && screen.isPlaying) {
+          screen.video.pause();
+          screen.isPlaying = false;
+        }
+      }
+    });
+
     renderer.render(scene, camera);
   };
 
@@ -1478,6 +1708,20 @@ const displayDataJson = JSON.stringify(displayData);
 
   document.addEventListener('astro:before-swap', () => {
     cancelAnimationFrame(rafId);
+    animatedScreens.forEach((screen) => {
+      screen.material.map?.dispose();
+      if (screen.kind === 'video') {
+        screen.video?.pause();
+        screen.videoTexture?.dispose();
+        if (screen.video) {
+          screen.video.removeAttribute('src');
+          screen.video.load();
+        }
+      }
+      if (screen.kind === 'slideshow') {
+        screen.textures?.forEach((texture) => texture?.dispose());
+      }
+    });
     controls.dispose();
     renderer.dispose();
   }, { once: true });

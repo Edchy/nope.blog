@@ -20,6 +20,8 @@ const work = defineCollection({
     tags: z.array(z.string()).default([]),
     url: z.string().url().optional(),
     image: z.string().optional(),
+    images: z.array(z.string()).default([]),
+    video: z.string().optional(),
     effort: z.number().min(1).max(3).default(2),
   }),
 });
