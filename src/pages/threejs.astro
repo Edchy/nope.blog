@@ -11,28 +11,40 @@ const workItems = (await getCollection("work")).map((item) => ({
 }));
 
 const effortSizes = {
-  1: { width: 0.8, height: 0.6 },
-  2: { width: 1.8, height: 1.3 },
-  3: { width: 3.2, height: 2.2 },
+  1: { width: 1.8, height: 1.35 },
+  2: { width: 2.7, height: 1.95 },
+  3: { width: 4.8, height: 3.3 },
 };
+type WallFacing = "positive" | "negative";
+
+function wallSlot(
+  x: number,
+  z: number,
+  rotY: number,
+  wallLen: number,
+  room: string,
+  facing: WallFacing = "positive"
+) {
+  return { x, z, rotY, wallLen, room, facing };
+}
 
 const wallSlots = [
   // Main Hall (3 walls)
-  { x: 0, z: 11.9, rotY: Math.PI, wallLen: 12, room: "main-hall", normalSign: 1 },
-  { x: -5.9, z: 6, rotY: Math.PI / 2, wallLen: 12, room: "main-hall", normalSign: 1 },
-  { x: 5.9, z: 6, rotY: -Math.PI / 2, wallLen: 12, room: "main-hall", normalSign: 1 },
+  wallSlot(0, 11.9, Math.PI, 12, "main-hall"),
+  wallSlot(-5.9, 6, Math.PI / 2, 12, "main-hall"),
+  wallSlot(5.9, 6, -Math.PI / 2, 12, "main-hall"),
   // Room A (3 walls)
-  { x: 0, z: -23.9, rotY: 0, wallLen: 8, room: "room-a", normalSign: 1 },
-  { x: -3.9, z: -20, rotY: Math.PI / 2, wallLen: 8, room: "room-a", normalSign: 1 },
-  { x: 3.9, z: -20, rotY: -Math.PI / 2, wallLen: 8, room: "room-a", normalSign: 1 },
+  wallSlot(0, -23.9, 0, 8, "room-a"),
+  wallSlot(-3.9, -20, Math.PI / 2, 8, "room-a"),
+  wallSlot(3.9, -20, -Math.PI / 2, 8, "room-a"),
   // Room B (3 walls)
-  { x: -7, z: -11.9, rotY: Math.PI, wallLen: 10, room: "room-b", normalSign: -1 },
-  { x: -7, z: -4.1, rotY: 0, wallLen: 10, room: "room-b", normalSign: -1 },
-  { x: -11.9, z: -8, rotY: Math.PI / 2, wallLen: 8, room: "room-b", normalSign: 1 },
+  wallSlot(-7, -11.9, Math.PI, 10, "room-b", "negative"),
+  wallSlot(-7, -4.1, 0, 10, "room-b", "negative"),
+  wallSlot(-11.9, -8, Math.PI / 2, 8, "room-b"),
   // Room C (3 walls)
-  { x: 7, z: -11.9, rotY: Math.PI, wallLen: 10, room: "room-c", normalSign: -1 },
-  { x: 7, z: -4.1, rotY: 0, wallLen: 10, room: "room-c", normalSign: -1 },
-  { x: 11.9, z: -8, rotY: -Math.PI / 2, wallLen: 8, room: "room-c", normalSign: 1 },
+  wallSlot(7, -11.9, Math.PI, 10, "room-c", "negative"),
+  wallSlot(7, -4.1, 0, 10, "room-c", "negative"),
+  wallSlot(11.9, -8, -Math.PI / 2, 8, "room-c"),
 ];
 
 const roomsByOrder = ["main-hall", "room-a", "room-b", "room-c"] as const;
@@ -58,7 +70,7 @@ const paintingData = workItems.map((item, i) => {
     x: slot.x,
     z: slot.z,
     rotY: slot.rotY,
-    normalSign: slot.normalSign,
+    facing: slot.facing,
   };
 });
 
@@ -392,6 +404,7 @@ const paintingDataJson = JSON.stringify(paintingData);
   const paintings: Painting[] = [];
   const textureLoader = new THREE.TextureLoader();
   textureLoader.setCrossOrigin('anonymous');
+  const paintingBottomOffset = 0.9;
 
   function createPainting(
     x: number, y: number, z: number,
@@ -399,12 +412,13 @@ const paintingDataJson = JSON.stringify(paintingData);
     width: number, height: number,
     title: string, desc: string,
     imageSrc: string, tags: string[],
-    normalSign = 1
+    facing: WallFacing = "positive"
   ) {
     const group = new THREE.Group();
 
     const frameThickness = 0.06;
     const frameDepth = 0.04;
+    const normalSign = facing === "negative" ? -1 : 1;
     const artworkDepth = (WALL_THICKNESS / 2 + frameDepth / 2 + 0.002) * normalSign;
     const frameMat = new THREE.MeshBasicMaterial({ color: 0x1a1a1a });
 
@@ -497,16 +511,16 @@ const paintingDataJson = JSON.stringify(paintingData);
     x: number;
     z: number;
     rotY: number;
-    normalSign: number;
+    facing: WallFacing;
   }>;
 
   data.forEach((item) => {
     createPainting(
-      item.x, 2, item.z,
+      item.x, item.height / 2 + paintingBottomOffset, item.z,
       item.rotY,
       item.width, item.height,
       item.title, item.description,
-      item.image, item.tags, item.normalSign
+      item.image, item.tags, item.facing
     );
   });
 
