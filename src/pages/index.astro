@@ -1,35 +1,14 @@
 ---
 import BaseLayout from "../layouts/BaseLayout.astro";
 import Section from "../components/Section.astro";
-import HeroVoxel from "../components/HeroVoxel.astro";
+import VoxelWork from "../components/VoxelWork.astro";
 ---
 
 <BaseLayout title="NOPE">
-  <Section fullBleed>
-    <HeroVoxel word="NOPE" />
-  </Section>
-  <Section>
-    Lorem ipsum dolor sit amet consectetur adipisicing elit. Eligendi voluptas
-    quas ea repellat blanditiis? Sequi officia, nostrum ab illo libero cum
-    natus, sunt delectus magni quas repudiandae architecto ut! Quasi similique
-    beatae, natus pariatur architecto veniam fugit aliquam consequatur, illo quo
-    eius blanditiis nobis porro. Aliquid soluta recusandae assumenda dolorem hic
-    facilis voluptatum, voluptas quis voluptatibus odit. Tempora voluptatum
-    consectetur aut fugiat minus quas magni reiciendis officia? Sapiente,
-    perferendis maxime praesentium assumenda dignissimos nemo quam possimus iure
-    tenetur adipisci necessitatibus consectetur debitis nisi illum provident
-    doloribus repudiandae ipsam earum vitae labore. Ab repellendus nostrum
-    reprehenderit. Harum vitae ipsa dolores recusandae quidem quo ullam
-    aspernatur non nobis aperiam a vero quas, perspiciatis porro natus labore
-    nihil ad. Quas labore dolore sit rerum accusamus at. Dolore, repudiandae!
-    Ipsa quod ex asperiores. Maxime quod animi recusandae deserunt enim
-    incidunt, nisi perspiciatis ipsum obcaecati ratione, praesentium eligendi
-    nostrum nesciunt? Ex debitis perferendis eum nulla vitae soluta veniam
-    consectetur facilis nesciunt possimus provident commodi iusto voluptates
-    suscipit, animi, beatae magnam aperiam eos nam illum accusamus, dolorem
-    alias! Repellendus numquam quidem quas, at maiores quasi in! Aperiam
-    consectetur nostrum quas vero incidunt eos sequi id excepturi assumenda
-    labore! Possimus exercitationem architecto deleniti nisi sequi perspiciatis
-    cumque!
+  <Section
+    fullBleed
+    style="margin-top: calc(-1 * var(--header-height)); min-height: calc(100svh + var(--header-height));"
+  >
+    <VoxelWork />
   </Section>
 </BaseLayout>
